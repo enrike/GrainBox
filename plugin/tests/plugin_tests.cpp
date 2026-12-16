@@ -1,0 +1,533 @@
+// GrainBox — plugin integration tests (processor + model + editor) without an audio device.
+// A JUCE app with a real message loop: the steps advance on a Timer (as SpinDrum's / StockSynth's).
+// Usage: grainbox_plugin_tests [screenshot_folder]
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include <JuceHeader.h>
+#include "PluginProcessor.h"
+#include "PluginEditor.h"
+
+using namespace juce;
+using namespace grainbox;
+
+static int failures = 0;
+static void check (bool ok, const String& what)
+{
+    std::cout << (ok ? "  [ok]   " : "  [FAIL] ") << what.toStdString() << std::endl;
+    if (! ok) ++failures;
+}
+
+static File writeStereoSine (const File& dir, const String& name, double sr, double secs)
+{
+    auto f = dir.getChildFile (name);
+    f.deleteFile();
+    std::unique_ptr<OutputStream> os = std::make_unique<FileOutputStream> (f);
+    WavAudioFormat wav;
+    auto w = wav.createWriterFor (os, AudioFormatWriterOptions {}.withSampleRate (sr).withNumChannels (2).withBitsPerSample (16));
+    const int n = (int) (sr * secs);
+    AudioBuffer<float> b (2, n);
+    for (int i = 0; i < n; ++i)
+    {
+        // left = a sine, right = its opposite: mixed to mono it cancels out
+        const float v = 0.5f * std::sin (2.0f * MathConstants<float>::pi * 440.0f * (float) i / (float) sr);
+        b.setSample (0, i, v);
+        b.setSample (1, i, -v);
+    }
+    w->writeFromAudioSampleBuffer (b, 0, n);
+    return f;
+}
+
+static MouseEvent mouseAt (Component& c, Point<float> p, ModifierKeys mods = {})
+{
+    auto src = Desktop::getInstance().getMainMouseSource();
+    return MouseEvent (src, p, mods, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, &c, &c, Time::getCurrentTime(), p, Time::getCurrentTime(), 1, false);
+}
+
+struct Runner : private Timer
+{
+    File dir, shots, amiu, hole, stereo, sessFile;
+    std::unique_ptr<GrainBoxProcessor> proc, proc2;
+    std::unique_ptr<GrainBoxEditor> editor;
+    AudioBuffer<float> buf { 2, 512 };
+    MidiBuffer midi;
+    int step = 0, waited = 0;
+    MemoryBlock state;
+    var savedSession;
+    std::function<void()> onDone;
+    struct ToastCatcher : Model::Listener { String last; void toast (const String& t) override { last = t; } } toasts;
+
+    float render (int blocks, GrainBoxProcessor& p)
+    {
+        double sum = 0; int n = 0;
+        for (int b = 0; b < blocks; ++b)
+        {
+            buf.clear();
+            p.processBlock (buf, midi);
+            for (int i = 0; i < buf.getNumSamples(); ++i)
+            {
+                sum += buf.getSample (0, i) * buf.getSample (0, i) + buf.getSample (1, i) * buf.getSample (1, i);
+                ++n;
+            }
+        }
+        return (float) std::sqrt (sum / std::max (1, n));
+    }
+
+    void start()
+    {
+        dir = File::getSpecialLocation (File::tempDirectory).getChildFile ("grainbox_plugin_tests");
+        dir.deleteRecursively();
+        dir.createDirectory();
+        amiu = File (GRAINBOX_TEST_DATA).getChildFile ("amiu.aif");
+        hole = File (GRAINBOX_TEST_DATA).getChildFile ("hole.aif");
+        check (amiu.existsAsFile() && hole.existsAsFile(), "test sounds amiu.aif and hole.aif are there");
+        stereo = writeStereoSine (dir, "stereo.wav", 48000, 0.5);
+        proc = std::make_unique<GrainBoxProcessor>();
+        proc->prepareToPlay (48000, 512);
+        proc->model.recordingsDir = dir.getChildFile ("recordings");
+        proc->recordDir = dir.getChildFile ("rec");
+        proc->model.addListener (&toasts);
+        editor.reset (static_cast<GrainBoxEditor*> (proc->createEditor()));
+        editor->setSize (1280, 820);
+        proc->model.importAudioFiles ({ hole, amiu });
+        startTimer (20);
+    }
+
+    bool waitFor (bool cond, const String& what)
+    {
+        if (cond) { waited = 0; return true; }
+        if (++waited > 300) { check (false, "timeout: " + what); waited = 0; return true; }
+        return false;
+    }
+
+    void snapshot (const String& name, float scale = 1.0f)
+    {
+        if (shots == File()) return;
+        auto img = editor->createComponentSnapshot (editor->getLocalBounds(), true, scale);
+        auto f = shots.getChildFile (name);
+        f.deleteFile();
+        FileOutputStream os (f);
+        PNGImageFormat().writeImageToStream (img, os);
+    }
+
+    void finish()
+    {
+        if (proc != nullptr) proc->model.removeListener (&toasts);
+        editor.reset();
+        proc2.reset();
+        proc.reset();
+        dir.deleteRecursively();
+        stopTimer();
+        if (onDone) onDone();
+    }
+
+    static bool near (float a, float b, float tol = 1e-4f) { return std::abs (a - b) <= tol; }
+
+    // a point of the field with no box, near the top left corner of a half
+    Point<float> emptyPoint (FieldComponent& field, int space) const
+    {
+        const auto h = field.halfBounds (space);
+        return { h.getX() + 3.0f, h.getY() + 2.0f };
+    }
+
+    void timerCallback() override
+    {
+        auto& m = proc->model;
+        auto& field = editor->getField();
+        auto& insp = editor->getInspector().content;
+        switch (step)
+        {
+            case 0:
+            {
+                if (! waitFor (m.library.size() == 2 && ! m.isLoading(), "sample load")) return;
+                check (m.library[0]->name == "amiu" && m.library[1]->name == "hole", "two sounds loaded, natural order");
+                check (near ((float) m.library[0]->duration, 1.19f, 0.01f) && near ((float) m.library[1]->duration, 1.99f, 0.01f),
+                       "durations 1.19 s and 1.99 s (" + String (m.library[0]->duration, 2) + ", " + String (m.library[1]->duration, 2) + ")");
+                check (m.spaceSample (0) == m.library[0].get(), "the first loaded goes to the active space (A)");
+                check (m.spaceSample (1) == m.library[1].get(), "the next one to the space with no sound (B)");
+                check (! m.isPlaying(), "starts stopped");
+                check (render (20, *proc) < 1.0e-9f, "stopped: silence");
+                // the default layout = the parameters (decision 16, DESIGN §3)
+                bool layout = true;
+                for (int s = 0; s < NUM_SPACES; ++s)
+                    for (int b = 0; b < NUM_BOXES; ++b)
+                    {
+                        const auto p = m.boxPos (s, b);
+                        layout &= near (p.x, kBoxes[b].defX[s], 1e-5f) && near (p.y, kBoxes[b].defY[s], 1e-5f);
+                    }
+                check (layout, "boxes in the default layout");
+                check (near (m.spaceParam (0, Dur), 0.1108f, 0.0005f), "A grain duration 0.111 s (" + String (m.spaceParam (0, Dur), 4) + ")");
+                check (near (m.spaceParam (0, TrigRate), 7.746f, 0.01f), "A trigger rate 7.75 /s");
+                check (near (m.spaceParam (0, Rate), 1.0f, 1e-5f) && near (m.spaceParam (1, Rate), 1.0f, 1e-5f), "rate 1 in both spaces");
+                check (near (m.spaceParam (1, Centre), 0.70f, 1e-5f), "B position 70 %");
+                auto* p = m.parameter (paramId (0, Dur));
+                check (p != nullptr && p->getName (64) == "A Grain duration" && p->getCurrentValueAsText() == "0.111 s",
+                       "host parameter \"A Grain duration\" shows 0.111 s (" + (p != nullptr ? p->getCurrentValueAsText() : String()) + ")");
+                check (proc->getParameters().size() == 2 * (kNumParams + 3) + 2, "parameters: 2 x (17 + region + On) + play + volume ("
+                       + String (proc->getParameters().size()) + ")");
+                m.setPlaying (true);
+                const float rms = render (60, *proc);
+                check (rms > 0.005f, "Play: both spaces sound (rms " + String (rms, 3) + ")");
+                int most = 0;
+                for (int k = 0; k < 40; ++k) { render (1, *proc); most = std::max (most, m.grainsInUse()); }
+                check (most > 0, "grains in use (at most " + String (most) + ")");
+                field.tickMarks();
+                check (field.numMarks() > 0, "the grains draw marks on the field (" + String (field.numMarks()) + ")");
+                ++step; return;
+            }
+            case 1:
+            {
+                // a selection and a region on B, for the screenshot
+                m.selectOnly (boxKey (0, 0));
+                m.setRegion (1, 0.2f, 0.8f);
+                render (40, *proc);
+                step = 100; return;
+            }
+            case 100:
+            {
+                // let the editor's timers catch up (top bar, panel, marks) before the screenshot
+                render (3, *proc);
+                if (++waited < 25) return;
+                waited = 0;
+                field.repaint();
+                snapshot ("editor.png");
+                snapshot ("editor@2x.png", 2.0f);
+                check (insp.boxSummary().contains ("Orange") && insp.boxSummary().contains ("Grain duration  0.111 s"),
+                       "BOX card: " + insp.boxSummary());
+                step = 2; return;
+            }
+            case 2:
+            {
+                // ---- keys
+                editor->keyPressed (KeyPress (KeyPress::spaceKey, {}, ' '));
+                check (! m.isPlaying(), "Space stops");
+                editor->keyStateChanged (false);
+                editor->keyPressed (KeyPress (KeyPress::spaceKey, {}, ' '));
+                m.setPlaying (true);
+                m.setActiveSpace (0);
+                editor->keyPressed (KeyPress (KeyPress::tabKey));
+                check (m.activeSpace == 1, "Tab: space B active");
+                editor->keyPressed (KeyPress ('3', {}, '3'));
+                check (m.selected == std::set<int> { boxKey (1, 2) }, "3: the Red box of B");
+                editor->keyPressed (KeyPress ('0', {}, '0'));
+                check (m.selected == std::set<int> { boxKey (1, 9) }, "0: the Teal box of B");
+                editor->keyPressed (KeyPress (KeyPress::tabKey));
+                check (m.activeSpace == 0, "Tab again: A");
+                editor->keyPressed (KeyPress ('1', {}, '1'));
+                const auto o = m.boxPos (0, 0);
+                const float dur0 = m.spaceParam (0, Dur);
+                editor->keyPressed (KeyPress (KeyPress::rightKey));
+                check (near (m.boxPos (0, 0).x, o.x + 0.01f, 1e-4f) && m.spaceParam (0, Dur) > dur0, "right arrow: +0.01, the duration follows");
+                editor->keyPressed (KeyPress (KeyPress::upKey, ModifierKeys::shiftModifier, 0));
+                check (near (m.boxPos (0, 0).y, o.y + 0.05f, 1e-4f), "Shift+up: +0.05");
+                editor->keyPressed (KeyPress ('a', ModifierKeys::ctrlModifier, 'a'));
+                bool allA = (int) m.selected.size() == NUM_BOXES;
+                for (int k : m.selected) allA &= keySpace (k) == 0;
+                check (allA, "Ctrl+A: the ten boxes of the active space");
+                editor->keyPressed (KeyPress ('g', {}, 'g'));
+                check (! m.guidesVisible, "G hides the guides");
+                snapshot ("editor_noguides.png");
+                editor->keyPressed (KeyPress ('g', {}, 'g'));
+                check (m.guidesVisible, "G shows them again");
+                editor->keyPressed (KeyPress ('h', {}, 'h'));
+                check (editor->getHelp().isVisible(), "H opens the help");
+                snapshot ("help.png");
+                editor->keyPressed (KeyPress (KeyPress::escapeKey));
+                check (! editor->getHelp().isVisible() && m.isPlaying(), "Esc closes it (and only that)");
+                editor->keyPressed (KeyPress (KeyPress::escapeKey));
+                check (! m.isPlaying(), "Esc again: stop");
+                render (4, *proc);
+                const float rms = render (4, *proc);
+                check (rms < 1.0e-6f, "stopped: silence after the 30 ms fade (rms " + String (rms, 7) + ")");
+                m.setPlaying (true);
+                ++step; return;
+            }
+            case 3:
+            {
+                // ---- mouse
+                m.clearSelection();
+                const auto b5 = field.boxCentre (boxKey (1, 4));   // Blue of B
+                field.mouseDown (mouseAt (field, b5));
+                field.mouseUp (mouseAt (field, b5));
+                check (m.selected == std::set<int> { boxKey (1, 4) } && m.activeSpace == 1, "click selects a box and makes its space active");
+                const auto a1 = field.boxCentre (boxKey (0, 0));
+                field.mouseDown (mouseAt (field, a1, ModifierKeys::shiftModifier));
+                field.mouseUp (mouseAt (field, a1, ModifierKeys::shiftModifier));
+                check (m.selected == std::set<int> { boxKey (1, 4), boxKey (0, 0) }, "Shift+click adds a box of the other space");
+                // a group dragged far to the right: each box stops at the edge of its own half
+                field.mouseDown (mouseAt (field, a1));
+                const auto pos = field.draggedPositions ({ 5000.0f, 0.0f });
+                field.mouseUp (mouseAt (field, a1));
+                bool clamped = pos.size() == 2;
+                for (auto& [k, pt] : pos) clamped &= near (pt.x, 1.0f, 1e-6f);
+                check (clamped, "a dragged group: every box clamped inside its own half");
+                // a real drag: the box and its parameters follow
+                m.selectOnly (boxKey (0, 0));
+                const auto from = m.boxPos (0, 0);
+                const auto c0 = field.boxCentre (boxKey (0, 0));
+                const auto r = field.halfBounds (0).reduced (FieldComponent::BOX_PX * 0.5f);
+                const ModifierKeys left (ModifierKeys::leftButtonModifier);
+                field.mouseDown (mouseAt (field, c0, left));
+                field.mouseDrag (mouseAt (field, c0 + Point<float> (r.getWidth() * 0.1f, -r.getHeight() * 0.1f), left));
+                field.mouseUp (mouseAt (field, c0 + Point<float> (r.getWidth() * 0.1f, -r.getHeight() * 0.1f)));
+                const auto to = m.boxPos (0, 0);
+                check (near (to.x, from.x + 0.1f, 0.01f) && near (to.y, from.y + 0.1f, 0.01f), "drag moves the box (x +0.1, y +0.1)");
+                check (near (m.spaceParam (0, Dur), mapParam (Dur, to.x), 1e-4f), "and the grain duration follows the box");
+                check (field.boxAt (field.boxCentre (boxKey (0, 0))) == boxKey (0, 0), "boxAt finds it at its new place");
+                // right click on a half: that space off / on
+                const auto eb = emptyPoint (field, 1);
+                field.mouseDown (mouseAt (field, eb, ModifierKeys::rightButtonModifier));
+                check (! m.isSpaceOn (1), "right click on B: B off");
+                render (10, *proc);
+                check (m.engineGrains (1) == 0, "B off: its grains are gone");
+                snapshot ("editor_b_off.png");
+                field.mouseDown (mouseAt (field, eb, ModifierKeys::rightButtonModifier));
+                check (m.isSpaceOn (1), "right click again: B on");
+                // a frame from the top left of A to the bottom right of B: boxes of both spaces
+                const auto ea = emptyPoint (field, 0);
+                field.mouseDown (mouseAt (field, ea, left));
+                check (m.selected.empty() && m.activeSpace == 0, "click on empty space: deselects, A active");
+                field.mouseDrag (mouseAt (field, { (float) field.getWidth() - 2.0f, (float) field.getHeight() - 2.0f }, left));
+                field.mouseUp (mouseAt (field, { (float) field.getWidth() - 2.0f, (float) field.getHeight() - 2.0f }));
+                check ((int) m.selected.size() == NUM_SPACES * NUM_BOXES, "frame over both halves selects every box ("
+                       + String ((int) m.selected.size()) + ")");
+                m.clearSelection();
+                field.mouseMove (mouseAt (field, field.boxCentre (boxKey (0, 0))));
+                check (field.getTooltip().contains ("Orange") && field.getTooltip().contains ("Grain duration"),
+                       "tooltip: " + field.getTooltip());
+                field.mouseMove (mouseAt (field, field.boxCentre (boxKey (0, 2))));
+                check (field.getTooltip().contains ("Rate") && ! field.getTooltip().contains ("Position"), "unused axis left out: " + field.getTooltip());
+                // the legend selects a box of the active space
+                m.setActiveSpace (1);
+                insp.legend[6]->onClick();
+                check (m.selected == std::set<int> { boxKey (1, 6) }, "legend: Yellow of B");
+                ++step; return;
+            }
+            case 4:
+            {
+                // ---- host automation moves the box
+                auto* p = m.parameter (paramId (1, Amp));
+                p->beginChangeGesture();
+                p->setValueNotifyingHost (0.25f);
+                p->endChangeGesture();
+                check (near (m.boxPos (1, 6).y, 0.25f, 1e-6f) && near (m.spaceParam (1, Amp), 0.225f, 1e-4f),
+                       "automation of B Amplitude moves the Yellow box");
+                insp.tick();
+                check (insp.boxSummary().contains ("0.225"), "the BOX card follows: " + insp.boxSummary());
+                // the space card follows the active space
+                m.setActiveSpace (0);
+                check (insp.spaceSeg.getSelected() == 0 && insp.sampleBox.getText() == "amiu", "SPACE card shows A: amiu");
+                m.setActiveSpace (1);
+                check (insp.spaceSeg.getSelected() == 1 && insp.sampleBox.getText() == "hole", "SPACE card shows B: hole");
+                insp.sampleBox.setSelectedItemIndex (0, sendNotificationSync);
+                check (m.spaceSample (1) == m.library[0].get(), "Sample menu: B plays amiu");
+                insp.sampleBox.setSelectedItemIndex (1, sendNotificationSync);
+                // the region of B
+                const auto [s0, e0] = m.region (1);
+                check (near (s0, 0.2f) && near (e0, 0.8f), "B region 20 % - 80 %");
+                check (near (proc->apvts.getRawParameterValue ("b_clipStart")->load(), 0.2f), "region = host parameters");
+                ++step; return;
+            }
+            case 5:
+            {
+                // ---- session round trip
+                m.selectOnly (boxKey (0, 4));
+                m.moveBoxes ({ { boxKey (0, 4), { 0.9f, 0.6f } }, { boxKey (1, 2), { 0.15f, 0.3f } } });   // Blue A; Red B (x unused)
+                m.setSpaceOn (1, false);
+                m.background = Colour (0xff223344);
+                m.grainMarks = false;
+                m.setParam ("masterVolume", -6.0f);
+                render (10, *proc);
+                savedSession = m.toSessionJson();
+                m.newSession();
+                render (2, *proc);
+                bool layout = true;
+                for (int s = 0; s < NUM_SPACES; ++s)
+                    for (int b = 0; b < NUM_BOXES; ++b)
+                        layout &= near (m.boxPos (s, b).x, kBoxes[b].defX[s], 1e-5f) && near (m.boxPos (s, b).y, kBoxes[b].defY[s], 1e-5f);
+                check (layout && m.library.size() == 2, "new session: the default layout, the library kept");
+                check (m.isSpaceOn (1) && near (m.region (1).first, 0.0f) && near (m.region (1).second, 1.0f), "new session: B on, whole sound");
+                check (m.isPlaying(), "new session does not stop play");
+                check (m.applySessionJson (savedSession, {}), "session applies");
+                check (near (m.boxPos (0, 4).x, 0.9f, 1e-3f) && near (m.spaceParam (0, Centre), 0.9f, 1e-3f), "Blue A restored (and its parameter)");
+                check (near (m.boxPos (1, 2).x, 0.15f, 1e-3f), "unused axis restored (Red B x)");
+                check (! m.isSpaceOn (1) && near (m.region (1).first, 0.2f, 1e-3f), "B off and its region restored");
+                check (m.spaceSample (0)->name == "amiu" && m.spaceSample (1)->name == "hole", "each space its sound");
+                check (m.background == Colour (0xff223344) && ! m.grainMarks && near (m.param ("masterVolume"), -6.0f, 0.05f),
+                       "settings restored (background, grain marks, master volume)");
+                // another app's session is refused
+                auto* other = new DynamicObject();
+                other->setProperty ("app", "SpinDrum");
+                other->setProperty ("spaces", Array<var>());
+                check (! m.store.isSessionObject (var (other)), "a SpinDrum session is refused");
+                // a session file next to its sample (moved) + openFiles
+                auto moved = dir.getChildFile ("moved");
+                moved.createDirectory();
+                hole.copyFileTo (moved.getChildFile ("hole.aif"));
+                auto obj = JSON::parse (JSON::toString (savedSession));
+                if (auto* arr = obj["samples"].getArray())
+                    for (auto& s : *arr)
+                        if (s["name"].toString() == "hole.aif") s.getDynamicObject()->setProperty ("path", "/nowhere/hole.aif");
+                sessFile = moved.getChildFile ("grainbox-test.json");
+                sessFile.replaceWithText (JSON::toString (obj));
+                m.deleteAllSamples();
+                editor->openFiles ({ sessFile });
+                ++step; return;
+            }
+            case 6:
+            {
+                render (1, *proc);
+                if (! waitFor (m.library.size() == 2 && ! m.isLoading(), "session samples load")) return;
+                check (m.store.sessions.count ("grainbox-test.json") == 1 && m.store.selected == "grainbox-test.json",
+                       "dropped session in the menu and selected");
+                check (m.spaceSample (0) != nullptr && m.spaceSample (1) != nullptr && ! m.pending[0] && ! m.pending[1],
+                       "both spaces linked to their sounds");
+                check (File (m.spaceSample (1)->path).getParentDirectory().getFileName() == "moved",
+                       "a sample that moved is found next to the session file");
+                // ---- plugin state round trip
+                m.setSpaceOn (1, true);
+                m.moveBoxes ({ { boxKey (1, 0), { 0.3f, 0.7f } } });
+                m.setActiveSpace (1);
+                proc->getStateInformation (state);
+                proc2 = std::make_unique<GrainBoxProcessor>();
+                proc2->prepareToPlay (44100, 256);
+                proc2->setStateInformation (state.getData(), (int) state.getSize());
+                ++step; return;
+            }
+            case 7:
+            {
+                auto& m2 = proc2->model;
+                if (! waitFor (m2.library.size() == 2 && ! m2.isLoading(), "state samples load")) return;
+                bool boxes = true;
+                for (int s = 0; s < NUM_SPACES; ++s)
+                    for (int b = 0; b < NUM_BOXES; ++b)
+                        boxes &= m.boxPos (s, b).getDistanceFrom (m2.boxPos (s, b)) < 1e-4f;
+                check (boxes, "state: every box at its place (also the unused axes)");
+                check (m2.isPlaying() && m2.isSpaceOn (1), "state: play, B on");
+                check (m2.background == Colour (0xff223344), "state: background");
+                check (m2.activeSpace == 1, "state: the active space");
+                check (m2.store.sessions.count ("grainbox-test.json") == 1, "state: the session menu");
+                check (m2.spaceSample (0) != nullptr && m2.spaceSample (0)->name == "amiu"
+                       && m2.spaceSample (1) != nullptr && m2.spaceSample (1)->name == "hole", "state: each space's sound");
+                check (near (m2.region (1).first, 0.2f, 1e-3f), "state: the region");
+                AudioBuffer<float> b2 (2, 256);
+                double sum = 0;
+                for (int k = 0; k < 200; ++k) { b2.clear(); proc2->processBlock (b2, midi); for (int i = 0; i < 256; ++i) sum += std::abs (b2.getSample (0, i)); }
+                check (sum > 1.0, "state: the restored spaces play");
+                proc2.reset();
+                ++step; return;
+            }
+            case 8:
+            {
+                // ---- delete a sample: a space that used it takes the next one
+                const int aid = m.spaceSampleId[0];
+                m.deleteSample (aid);
+                check (m.library.size() == 1 && m.spaceSampleId[0] == m.library[0]->id, "delete amiu: A takes hole");
+                render (20, *proc);
+                // a stereo file is mixed to mono (here L = -R: silence)
+                m.importAudioFiles ({ stereo });
+                ++step; return;
+            }
+            case 9:
+            {
+                if (! waitFor (m.library.size() == 2 && ! m.isLoading(), "stereo load")) return;
+                const auto* st = m.library.back().get();
+                float mx = 0;
+                for (float v : st->data->mono) mx = std::max (mx, std::abs (v));
+                check (st->name == "stereo" && mx < 1e-4f, "stereo file mixed to mono (L + R)");
+                // ---- SAMPLING the output: the recording goes to the active space
+                m.setActiveSpace (0);
+                m.setSpaceSample (0, m.library[0]->id);
+                m.setRecSource (RecSource::Output);
+                m.startRecorder();
+                check (m.isRecorderActive(), "sampling starts");
+                render (100, *proc);
+                m.stopRecorder();
+                ++step; return;
+            }
+            case 10:
+            {
+                if (! waitFor (m.library.size() == 3, "recording loaded")) return;
+                check (m.library.back()->name == "rec-001", "recording rec-001 in the library");
+                check (m.spaceSample (0) != nullptr && m.spaceSample (0)->name == "rec-001", "and in the active space (A)");
+                check (m.library.back()->duration > 0.9, "about 1 s long (" + String (m.library.back()->duration, 2) + ")");
+                // ---- Rec WAV
+                File out;
+                String err;
+                check (proc->startRecording (out, err), "Rec WAV starts " + err);
+                render (40, *proc);
+                proc->stopRecording();
+                check (out.getSize() > 40 * 512 * 6, "Rec WAV wrote " + String (out.getSize()) + " bytes");
+                // ---- layout: the whole panel fits at the default size (3 % margin)
+                const int need = editor->getInspector().content.idealHeight();
+                check ((float) need <= (820.0f - 44.0f) * 0.97f, "the panel fits without scrolling at 1280x820 (" + String (need) + " px)");
+                // ---- a dark background
+                m.grainMarks = true;
+                m.background = Colour (0xff202020);
+                m.notifySettings();
+                render (20, *proc);
+                field.tickMarks();
+                field.repaint();
+                snapshot ("editor_dark.png");
+                m.background = DEFAULT_BACKGROUND;
+                m.notifySettings();
+                m.deleteAllSamples();
+                render (4, *proc);
+                ++step; return;
+            }
+            case 11:
+            {
+                // ---- drop a sound on the right half: B takes it
+                render (4, *proc);
+                m.newSession();
+                m.setActiveSpace (0);
+                const auto fb = editor->getField().getBounds();
+                editor->filesDropped ({ amiu.getFullPathName() }, fb.getX() + fb.getWidth() * 3 / 4, fb.getCentreY());
+                ++step; return;
+            }
+            case 12:
+            {
+                if (! waitFor (m.library.size() == 1 && ! m.isLoading(), "dropped sample load")) return;
+                check (m.spaceSample (1) != nullptr && m.spaceSample (1)->name == "amiu", "dropped on B: B plays it");
+                check (m.spaceSample (0) != nullptr, "and A, which had none, too");
+                render (30, *proc);
+                check (m.grainsInUse() > 0, "dropped sound: grains sound");
+                m.deleteAllSamples();
+                render (30, *proc);
+                field.tickMarks();
+                field.repaint();
+                check (m.grainsInUse() == 0, "deleted while sounding: silent, no crash");
+                ++step; return;
+            }
+            case 13:
+                render (4, *proc);
+                if (! waitFor (true, "")) return;
+                finish();
+                return;
+            default: return;
+        }
+    }
+};
+
+class TestApp : public JUCEApplication
+{
+public:
+    const String getApplicationName() override { return "grainbox_plugin_tests"; }
+    const String getApplicationVersion() override { return "1"; }
+    void initialise (const String& cmd) override
+    {
+        runner.shots = cmd.trim().isNotEmpty() ? File (cmd.trim().unquoted()) : File();
+        if (runner.shots != File()) runner.shots.createDirectory();
+        runner.onDone = [this]
+        {
+            std::cout << (failures == 0 ? String ("ALL OK") : String (failures) + " FAILURES").toStdString() << std::endl;
+            setApplicationReturnValue (failures == 0 ? 0 : 1);
+            quit();
+        };
+        std::cout << "GrainBox plugin tests" << std::endl;
+        runner.start();
+    }
+    void shutdown() override {}
+private:
+    Runner runner;
+};
+
+START_JUCE_APPLICATION (TestApp)

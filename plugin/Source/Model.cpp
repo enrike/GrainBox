@@ -1,0 +1,900 @@
+// GrainBox — model. SPDX-License-Identifier: GPL-3.0-or-later
+#include "Model.h"
+
+#include <cmath>
+
+namespace grainbox
+{
+
+using namespace juce;
+
+static constexpr auto relaxed = std::memory_order_relaxed;
+static const char* SESSION_APP_ID = "GrainBox";
+static constexpr int SESSION_VERSION = 1;
+static const String DOT = String::fromUTF8 (" \xc2\xb7 ");
+
+// ================================================================ boxes and parameters
+Colour boxColour (int box)
+{
+    const auto& d = kBoxes[box];
+    return Colour ((uint8) (d.rgb >> 16), (uint8) (d.rgb >> 8), (uint8) d.rgb, d.alpha);
+}
+
+String paramId (int space, int param) { return String (space == 0 ? "a_" : "b_") + kParamSpecs[param].id; }
+String clipStartId (int space) { return space == 0 ? "a_clipStart" : "b_clipStart"; }
+String clipEndId (int space) { return space == 0 ? "a_clipEnd" : "b_clipEnd"; }
+String onId (int space) { return space == 0 ? "a_on" : "b_on"; }
+
+// the box and axis that set a parameter
+static std::pair<int, bool> axisOf (int param)
+{
+    for (int b = 0; b < NUM_BOXES; ++b)
+    {
+        if (kBoxes[b].xParam == param) return { b, false };
+        if (kBoxes[b].yParam == param) return { b, true };
+    }
+    jassertfalse;
+    return { 0, false };
+}
+
+float defaultParamValue (int space, int param)
+{
+    const auto [box, yAxis] = axisOf (param);
+    return mapParam (param, yAxis ? kBoxes[box].defY[space] : kBoxes[box].defX[space]);
+}
+
+String formatValue (int param, float v)
+{
+    const String unit = kParamSpecs[param].unit;
+    if (param == Rate)  return (v > 0.0049f ? "+" : "") + String (v, 2);
+    if (param == Amp)   return String (v, 3);
+    if (unit == "%")    return String ((int) std::lround (v * 100.0f)) + " %";
+    if (unit == "x")    return String::fromUTF8 ("\xc3\x97 ") + String (v, 2);
+    if (unit == "s")    return (v < 1.0f ? String (v, 3) : String (v, 2)) + " s";
+    if (unit == "/s")   return String (v, 2) + " /s";
+    if (unit == "Hz")   return String (v, 2) + " Hz";
+    return String (v, 2);
+}
+
+String formatDb (float db)
+{
+    if (db <= MIN_DB) return String::fromUTF8 ("-\xe2\x88\x9e dB");
+    return (db > 0 ? "+" : "") + String (db, 1) + " dB";
+}
+
+AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
+{
+    AudioProcessorValueTreeState::ParameterLayout layout;
+    for (int s = 0; s < NUM_SPACES; ++s)
+    {
+        const String prefix = String (kSpaceNames[s]) + " ";
+        for (int p = 0; p < kNumParams; ++p)
+        {
+            const auto& spec = kParamSpecs[p];
+            // normalised value == box coordinate: the range converts with the original's warp
+            NormalisableRange<float> range (spec.min, spec.max,
+                [p] (float, float, float n) { return mapParam (p, n); },
+                [p] (float, float, float v) { return unmapParam (p, v); },
+                [] (float lo, float hi, float v) { return jlimit (lo, hi, v); });
+            layout.add (std::make_unique<AudioParameterFloat> (ParameterID { paramId (s, p), 1 }, prefix + spec.name, range,
+                defaultParamValue (s, p),
+                AudioParameterFloatAttributes().withStringFromValueFunction ([p] (float v, int) { return formatValue (p, v); })));
+        }
+        auto pct = AudioParameterFloatAttributes().withLabel ("%")
+                       .withStringFromValueFunction ([] (float v, int) { return String (v * 100.0f, 1); });
+        layout.add (std::make_unique<AudioParameterFloat> (ParameterID { clipStartId (s), 1 }, prefix + "Region start",
+                                                           NormalisableRange<float> (0.0f, 1.0f), 0.0f, pct));
+        layout.add (std::make_unique<AudioParameterFloat> (ParameterID { clipEndId (s), 1 }, prefix + "Region end",
+                                                           NormalisableRange<float> (0.0f, 1.0f), 1.0f, pct));
+        layout.add (std::make_unique<AudioParameterBool> (ParameterID { onId (s), 1 }, prefix + "On", true));
+    }
+    layout.add (std::make_unique<AudioParameterBool> (ParameterID { "play", 1 }, "Play", false));
+    layout.add (std::make_unique<AudioParameterFloat> (ParameterID { "masterVolume", 1 }, "Master volume",
+        NormalisableRange<float> (MIN_DB, MAX_DB, 0.1f), 0.0f,
+        AudioParameterFloatAttributes().withLabel ("dB")
+            .withStringFromValueFunction ([] (float v, int) { return v <= MIN_DB ? String ("-inf") : String (v, 1); })));
+    return layout;
+}
+
+static String colourToHex (Colour c) { return "#" + c.toDisplayString (false).toLowerCase(); }
+static Colour hexToColour (const String& s, Colour fallback)
+{
+    auto t = s.trim().toLowerCase();
+    if (t.startsWithChar ('#')) t = t.substring (1);
+    if (t.length() != 6 || ! t.containsOnly ("0123456789abcdef")) return fallback;
+    return Colour::fromString ("ff" + t);
+}
+
+static double num (const var& v, double lo, double hi, double fallback)
+{
+    if (! (v.isDouble() || v.isInt() || v.isInt64() || v.isBool())) return fallback;
+    const double n = (double) v;
+    return std::isfinite (n) ? jlimit (lo, hi, n) : fallback;
+}
+
+// ================================================================ Model
+Model::Model (GrainEngine& e, AudioProcessorValueTreeState& a) : engine (e), apvts (a)
+{
+    formats.registerBasicFormats();
+    for (int s = MAX_SAMPLES - 1; s >= 0; --s) freeSampleSlots.push_back (s);
+    for (int s = 0; s < NUM_SPACES; ++s)
+        for (int b = 0; b < NUM_BOXES; ++b)
+        {
+            unused[s][b][0] = kBoxes[b].defX[s];
+            unused[s][b][1] = kBoxes[b].defY[s];
+        }
+    store.snapshot = [this] { return toSessionJson(); };
+    store.apply = [this] (const var& data, const File& f) { return applySessionJson (data, f); };
+    store.looksValid = [] (const var& v) { return v["spaces"].isArray(); };
+    startTimerHz (15);
+}
+
+Model::~Model()
+{
+    stopTimer();
+    recorder.stop();
+    loader.removeAllJobs (true, 5000);
+}
+
+SampleItem* Model::getSample (int id)
+{
+    if (id <= 0) return nullptr;
+    for (auto& s : library) if (s->id == id) return s.get();
+    return nullptr;
+}
+
+const SampleItem* Model::getSample (int id) const
+{
+    if (id <= 0) return nullptr;
+    for (auto& s : library) if (s->id == id) return s.get();
+    return nullptr;
+}
+
+String Model::spaceSampleName (int space) const
+{
+    if (const auto* s = spaceSample (space)) return s->name;
+    if (const auto& p = pending[(size_t) space]) return p->name.upToLastOccurrenceOf (".", false, false) + " (missing)";
+    return {};
+}
+
+// ---------------------------------------------------------------- parameters
+float Model::param (const juce::String& id) const
+{
+    if (auto* v = apvts.getRawParameterValue (id)) return v->load();
+    jassertfalse;
+    return 0.0f;
+}
+
+void Model::setParam (const juce::String& id, float value)
+{
+    if (auto* p = apvts.getParameter (id))
+    {
+        p->beginChangeGesture();
+        p->setValueNotifyingHost (p->convertTo0to1 (value));
+        p->endChangeGesture();
+    }
+}
+
+// ---------------------------------------------------------------- boxes
+Point<float> Model::boxPos (int space, int box) const
+{
+    const auto& d = kBoxes[box];
+    auto axis = [&] (int prm, int i)
+    {
+        if (prm < 0) return unused[space][box][i];
+        return apvts.getParameter (paramId (space, prm))->getValue();
+    };
+    return { axis (d.xParam, 0), axis (d.yParam, 1) };
+}
+
+String Model::axisText (int space, int box, bool yAxis) const
+{
+    const int prm = yAxis ? kBoxes[box].yParam : kBoxes[box].xParam;
+    if (prm < 0) return {};
+    return String (kParamSpecs[prm].name) + "  " + formatValue (prm, spaceParam (space, prm));
+}
+
+void Model::setAxis (int space, int box, bool yAxis, float v, bool notifyHost)
+{
+    v = jlimit (0.0f, 1.0f, v);
+    const int prm = yAxis ? kBoxes[box].yParam : kBoxes[box].xParam;
+    if (prm < 0) { unused[space][box][yAxis ? 1 : 0] = v; return; }
+    auto* p = apvts.getParameter (paramId (space, prm));
+    if (notifyHost) p->setValueNotifyingHost (v);
+    else p->setValue (v);
+}
+
+void Model::beginBoxDrag (const std::set<int>& keys)
+{
+    endBoxDrag();
+    for (int k : keys)
+        for (int prm : { kBoxes[keyBox (k)].xParam, kBoxes[keyBox (k)].yParam })
+            if (prm >= 0)
+            {
+                auto* p = apvts.getParameter (paramId (keySpace (k), prm));
+                p->beginChangeGesture();
+                gesture.push_back (p);
+            }
+}
+
+void Model::endBoxDrag()
+{
+    for (auto* p : gesture) p->endChangeGesture();
+    gesture.clear();
+}
+
+void Model::moveBoxes (const std::vector<std::pair<int, Point<float>>>& positions)
+{
+    for (auto& [key, pt] : positions)
+    {
+        if (key < 0 || key >= NUM_SPACES * NUM_BOXES) continue;
+        setAxis (keySpace (key), keyBox (key), false, pt.x, true);
+        setAxis (keySpace (key), keyBox (key), true, pt.y, true);
+    }
+    notifyBoxes();
+}
+
+void Model::nudgeSelected (float dx, float dy)
+{
+    std::vector<std::pair<int, Point<float>>> pos;
+    for (int k : selected)
+    {
+        const auto p = boxPos (keySpace (k), keyBox (k));
+        pos.push_back ({ k, { p.x + dx, p.y + dy } });
+    }
+    if (pos.empty()) return;
+    beginBoxDrag (selected);
+    moveBoxes (pos);
+    endBoxDrag();
+}
+
+void Model::resetBoxes()
+{
+    for (int s = 0; s < NUM_SPACES; ++s)
+        for (int b = 0; b < NUM_BOXES; ++b)
+        {
+            unused[s][b][0] = kBoxes[b].defX[s];
+            unused[s][b][1] = kBoxes[b].defY[s];
+        }
+    for (int s = 0; s < NUM_SPACES; ++s)
+        for (int p = 0; p < kNumParams; ++p)
+            setParam (paramId (s, p), defaultParamValue (s, p));
+    notifyBoxes();
+}
+
+void Model::selectOnly (int key)
+{
+    if (key < 0 || key >= NUM_SPACES * NUM_BOXES) return;
+    activeSpace = keySpace (key);
+    selected = { key };
+    notifySelection();
+}
+
+void Model::toggleSelected (int key)
+{
+    if (key < 0 || key >= NUM_SPACES * NUM_BOXES) return;
+    if (selected.count (key)) selected.erase (key);
+    else { selected.insert (key); activeSpace = keySpace (key); }
+    notifySelection();
+}
+
+void Model::setSelection (std::set<int> keys)
+{
+    std::set<int> valid;
+    for (int k : keys) if (k >= 0 && k < NUM_SPACES * NUM_BOXES) valid.insert (k);
+    if (valid == selected) return;
+    selected = std::move (valid);
+    notifySelection();
+}
+
+void Model::selectAllInActiveSpace()
+{
+    std::set<int> all;
+    for (int b = 0; b < NUM_BOXES; ++b) all.insert (boxKey (activeSpace, b));
+    setSelection (all);
+}
+
+void Model::clearSelection() { setSelection ({}); }
+
+void Model::setActiveSpace (int space)
+{
+    space = jlimit (0, NUM_SPACES - 1, space);
+    if (space == activeSpace) return;
+    activeSpace = space;
+    notifySelection();
+    notifySpaces();
+}
+
+void Model::selectBoxInActiveSpace (int box)
+{
+    if (box >= 0 && box < NUM_BOXES) selectOnly (boxKey (activeSpace, box));
+}
+
+// ---------------------------------------------------------------- spaces
+void Model::setSpaceOn (int space, bool on)
+{
+    setParam (onId (space), on ? 1.0f : 0.0f);
+    notifySpaces();
+}
+
+void Model::toggleSpaceOn (int space) { setSpaceOn (space, ! isSpaceOn (space)); }
+
+void Model::pushSpaceSample (int space)
+{
+    const auto* item = spaceSample (space);
+    engine.spaceSample[(size_t) space].store (item != nullptr ? item->engineSlot : -1, std::memory_order_release);
+}
+
+void Model::setSpaceSample (int space, int sampleId)
+{
+    if (getSample (sampleId) == nullptr) return;
+    spaceSampleId[(size_t) space] = sampleId;
+    pending[(size_t) space].reset();
+    pushSpaceSample (space);
+    notifySpaces();
+}
+
+std::pair<float, float> Model::region (int space) const
+{
+    const float s = param (clipStartId (space)), e = param (clipEndId (space));
+    if (e - s < MIN_REGION) return { std::min (s, 1.0f - MIN_REGION), std::min (s, 1.0f - MIN_REGION) + MIN_REGION };
+    return { s, e };
+}
+
+void Model::setRegion (int space, float start, float end)
+{
+    start = jlimit (0.0f, 1.0f - MIN_REGION, start);
+    end = jlimit (start + MIN_REGION, 1.0f, end);
+    auto* ps = apvts.getParameter (clipStartId (space));
+    auto* pe = apvts.getParameter (clipEndId (space));
+    ps->setValueNotifyingHost (ps->convertTo0to1 (start));
+    pe->setValueNotifyingHost (pe->convertTo0to1 (end));
+    notifySpaces();
+}
+
+// ---------------------------------------------------------------- engine read-back
+int Model::grainsInUse() const
+{
+    int n = 0;
+    for (auto& g : engine.status.grains) n += g.load (relaxed);
+    return n;
+}
+
+void Model::takePeaks (float& l, float& r)
+{
+    l = engine.status.peakL.exchange (0.0f, relaxed);
+    r = engine.status.peakR.exchange (0.0f, relaxed);
+}
+
+void Model::timerCallback()
+{
+    if (recorder.reachedLimit() && isRecorderActive())
+    {
+        stopRecorder();
+        notifyToast ("Recording stopped at the " + String ((int) kRecMaxSeconds) + " s limit.");
+    }
+    if (! graveyard.empty())
+    {
+        const auto frames = engine.status.frames.load (std::memory_order_acquire);
+        if (frames > graveyardFrames + 4096 && engine.status.retiredRefs.load (std::memory_order_acquire) == 0)
+            graveyard.clear();
+    }
+}
+
+// ---------------------------------------------------------------- library
+static bool isAudioFile (const File& f) { return f.hasFileExtension ("wav;mp3;ogg;flac;aiff;aif;m4a;aac;opus;webm"); }
+
+void Model::importAudioFiles (const Array<File>& in, int targetSpace)
+{
+    Array<File> files;
+    for (auto& f : in) if (f.existsAsFile() && isAudioFile (f)) files.add (f);
+    if (files.isEmpty()) { notifyToast ("No valid audio files found."); return; }
+    struct NaturalSort { static int compareElements (const File& a, const File& b) { return a.getFileName().compareNatural (b.getFileName()); } };
+    NaturalSort sorter;
+    files.sort (sorter);
+    loadFilesAsync (files, LoadKind::User, targetSpace);
+}
+
+void Model::loadFilesAsync (Array<File> files, LoadKind kind, int targetSpace)
+{
+    WeakReference<Model> weak (this);
+    auto* fmt = &formats;
+    ++loadingJobs;
+    loader.addJob ([weak, files, kind, fmt, targetSpace]
+    {
+        auto items = std::make_shared<std::vector<std::unique_ptr<SampleItem>>>();
+        for (auto& f : files)
+        {
+            std::unique_ptr<AudioFormatReader> reader (fmt->createReaderFor (f));
+            if (reader == nullptr || reader->lengthInSamples < 2 || reader->sampleRate <= 0) continue;
+            const int len = (int) std::min<int64> (reader->lengthInSamples, (int64) 600 * 192000);   // 10 min at most
+            const int nch = std::min (2, (int) reader->numChannels);
+            AudioBuffer<float> buf (nch, len);
+            if (! reader->read (&buf, 0, len, 0, true, nch > 1)) continue;
+            auto item = std::make_unique<SampleItem>();
+            item->name = f.getFileNameWithoutExtension();
+            item->path = f.getFullPathName();
+            item->duration = len / reader->sampleRate;
+            auto d = std::make_unique<SampleData>();
+            d->len = len;
+            d->sr = reader->sampleRate;
+            d->mono.assign (buf.getReadPointer (0), buf.getReadPointer (0) + len);
+            if (nch > 1)   // stereo mixed to mono (decision 10)
+            {
+                const float* r = buf.getReadPointer (1);
+                for (int i = 0; i < len; ++i) d->mono[(size_t) i] = 0.5f * (d->mono[(size_t) i] + r[i]);
+            }
+            item->peaks.assign (NUM_PEAKS, 0.0f);
+            float top = 0.0f;
+            for (int i = 0; i < NUM_PEAKS; ++i)
+            {
+                float mx = 0;
+                const int a = (int) ((int64) i * len / NUM_PEAKS), e = std::max (a + 1, (int) ((int64) (i + 1) * len / NUM_PEAKS));
+                for (int j = a; j < std::min (len, e); ++j) mx = std::max (mx, std::abs (d->mono[(size_t) j]));
+                item->peaks[(size_t) i] = mx;
+                top = std::max (top, mx);
+            }
+            if (top > 0.001f) for (auto& p : item->peaks) p = std::min (1.0f, p / top);   // the waveform fills its height
+            item->data = std::move (d);
+            items->push_back (std::move (item));
+        }
+        MessageManager::callAsync ([weak, items, kind, targetSpace]
+        {
+            if (auto* m = weak.get()) m->onFilesLoaded (std::move (*items), kind, targetSpace);
+        });
+    });
+}
+
+void Model::onFilesLoaded (std::vector<std::unique_ptr<SampleItem>> items, LoadKind kind, int targetSpace)
+{
+    loadingJobs = std::max (0, loadingJobs - 1);
+    if (items.empty())
+    {
+        if (kind != LoadKind::Restore) notifyToast ("Could not decode any audio file.");
+        listeners.call ([] (Listener& l) { l.libraryChanged(); });
+        return;
+    }
+    std::vector<SampleItem*> added;
+    int full = 0;
+    for (auto& it : items)
+    {
+        // the same file again: replace the old copy (it may have changed on disk, e.g. a recording)
+        for (auto& old : library)
+            if (old->path == it->path)
+            {
+                it->id = old->id;
+                it->engineSlot = old->engineSlot;
+                engine.samples[(size_t) it->engineSlot].store (it->data.get(), std::memory_order_release);
+                std::swap (old, it);
+                retire (std::move (it));
+                added.push_back (old.get());
+                break;
+            }
+        if (it == nullptr) continue;
+        if (freeSampleSlots.empty()) { ++full; continue; }
+        it->id = nextSampleId++;
+        it->engineSlot = freeSampleSlots.back();
+        freeSampleSlots.pop_back();
+        engine.samples[(size_t) it->engineSlot].store (it->data.get(), std::memory_order_release);
+        added.push_back (it.get());
+        library.push_back (std::move (it));
+    }
+    const int relinked = relinkPending();
+    if (kind == LoadKind::Restore)
+    {
+        for (int s = 0; s < NUM_SPACES; ++s) pushSpaceSample (s);
+        listeners.call ([] (Listener& l) { l.libraryChanged(); });
+        notifySpaces();
+        return;
+    }
+    if (added.empty()) { notifyToast ("The library is full (" + String (MAX_SAMPLES) + " samples)."); return; }
+
+    // the first one goes to the target space (the half it was dropped on, else the active space); a space with no
+    // sound takes the next one loaded (or the same one), so both spaces sound after the first load
+    const int target = targetSpace >= 0 ? targetSpace : activeSpace;
+    auto* first = added.front();
+    spaceSampleId[(size_t) target] = first->id;
+    pending[(size_t) target].reset();
+    StringArray filled { kSpaceNames[target] };
+    size_t next = 1;
+    for (int s = 0; s < NUM_SPACES; ++s)
+        if (s != target && spaceSample (s) == nullptr && ! pending[(size_t) s])
+        {
+            auto* item = next < added.size() ? added[next++] : first;
+            spaceSampleId[(size_t) s] = item->id;
+            filled.add (kSpaceNames[s]);
+        }
+    for (int s = 0; s < NUM_SPACES; ++s) pushSpaceSample (s);
+    listeners.call ([] (Listener& l) { l.libraryChanged(); });
+    notifySpaces();
+    const int n = (int) added.size();
+    String msg = kind == LoadKind::Recording ? "Recorded \"" + first->name + "\" (" + String (first->duration, 2) + " s)"
+                                             : n == 1 ? "Loaded \"" + first->name + "\" (" + String (first->duration, 2) + " s)"
+                                                      : "Loaded " + String (n) + " samples";
+    msg << DOT << "in space " << filled.joinIntoString (" and ");
+    if (relinked > 0) msg << DOT << relinked << " space" << (relinked == 1 ? "" : "s") << " linked";
+    if (full > 0) msg << DOT << "library full, " << full << " not loaded";
+    notifyToast (msg + ".");
+}
+
+SampleItem* Model::findSample (const SampleRef& ref)
+{
+    for (auto& s : library) if (ref.path.isNotEmpty() && s->path == ref.path) return s.get();
+    for (auto& s : library)
+        if (ref.name.isNotEmpty() && (File (s->path).getFileName().equalsIgnoreCase (ref.name) || s->name.equalsIgnoreCase (ref.name)))
+            return s.get();
+    return nullptr;
+}
+
+int Model::relinkPending()
+{
+    int count = 0;
+    for (int s = 0; s < NUM_SPACES; ++s)
+    {
+        auto& p = pending[(size_t) s];
+        if (! p) continue;
+        if (auto* item = findSample (*p)) { spaceSampleId[(size_t) s] = item->id; p.reset(); pushSpaceSample (s); ++count; }
+    }
+    return count;
+}
+
+void Model::retire (std::unique_ptr<SampleItem> item)
+{
+    if (item == nullptr) return;
+    item->data->retired.store (true, std::memory_order_release);
+    graveyard.push_back (std::move (item));
+    graveyardFrames = engine.status.frames.load (std::memory_order_acquire);
+}
+
+void Model::deleteSample (int sampleId)
+{
+    auto it = std::find_if (library.begin(), library.end(), [sampleId] (auto& s) { return s->id == sampleId; });
+    if (it == library.end()) return;
+    const String name = (*it)->name;
+    // a space that used it takes the next one in the library (or the previous one), or none (DESIGN §5)
+    const auto idx = (size_t) std::distance (library.begin(), it);
+    int replacement = 0;
+    if (idx + 1 < library.size()) replacement = library[idx + 1]->id;
+    else if (idx > 0) replacement = library[idx - 1]->id;
+    for (int s = 0; s < NUM_SPACES; ++s)
+        if (spaceSampleId[(size_t) s] == sampleId) spaceSampleId[(size_t) s] = replacement;
+    engine.samples[(size_t) (*it)->engineSlot].store (nullptr, std::memory_order_release);
+    for (int s = 0; s < NUM_SPACES; ++s) pushSpaceSample (s);
+    freeSampleSlots.push_back ((*it)->engineSlot);
+    retire (std::move (*it));
+    library.erase (it);
+    listeners.call ([] (Listener& l) { l.libraryChanged(); });
+    notifySpaces();
+    notifyToast ("Deleted \"" + name + "\" from the library.");
+}
+
+void Model::deleteAllSamples()
+{
+    const int count = (int) library.size();
+    if (count == 0) return;
+    for (int s = 0; s < NUM_SPACES; ++s) { spaceSampleId[(size_t) s] = 0; pushSpaceSample (s); }
+    for (auto& it : library)
+    {
+        engine.samples[(size_t) it->engineSlot].store (nullptr, std::memory_order_release);
+        freeSampleSlots.push_back (it->engineSlot);
+        retire (std::move (it));
+    }
+    library.clear();
+    listeners.call ([] (Listener& l) { l.libraryChanged(); });
+    notifySpaces();
+    notifyToast ("Deleted " + String (count) + " sample" + (count == 1 ? "" : "s") + " from the library.");
+}
+
+// ---------------------------------------------------------------- SAMPLING card
+File Model::recordingsFolder() const
+{
+    if (recordingsDir != File()) return recordingsDir;
+    return File::getSpecialLocation (File::userMusicDirectory).getChildFile ("GrainBox").getChildFile ("recordings");
+}
+
+File Model::nextRecordingFile() const
+{
+    int highest = 0;
+    for (const auto& f : recordingsFolder().findChildFiles (File::findFiles, false, "rec-*.wav"))
+        highest = std::max (highest, f.getFileNameWithoutExtension().fromFirstOccurrenceOf ("rec-", false, false).getIntValue());
+    return recordingsFolder().getChildFile ("rec-" + String (highest + 1).paddedLeft ('0', 3) + ".wav").getNonexistentSibling();
+}
+
+void Model::setRecSource (RecSource s)
+{
+    if (isRecorderActive()) return;
+    recorder.source = jlimit (0, kNumRecSources - 1, (int) s);
+    notifyRecorder();
+}
+
+void Model::setRecThresholdDb (float db)
+{
+    recorder.thresholdDb = jlimit (kRecThresholdOff, 0.0f, db);
+    notifyRecorder();
+}
+
+void Model::toggleRecorder()
+{
+    if (isRecorderActive()) stopRecorder(); else startRecorder();
+}
+
+void Model::startRecorder()
+{
+    const auto src = recSource();
+    if (src != RecSource::Output && recorder.numInputs() == 0)
+    {
+        const String msg ("No audio input: enable one in Options > Audio/MIDI Settings (in a plugin, give GrainBox an input in the host)");
+        if (src != RecSource::InputPlusOutput) { notifyToast (msg + ", or record the GrainBox output."); return; }
+        notifyToast (msg + ": recording the GrainBox output only.");
+    }
+    String error;
+    if (! recorder.start (nextRecordingFile(), error)) { notifyToast ("Cannot record: " + error); return; }
+    notifyRecorder();
+}
+
+void Model::stopRecorder()
+{
+    const bool wasWaiting = recorder.getState() == SampleRecorder::State::Waiting;
+    const File f = recorder.stop();
+    notifyRecorder();
+    if (f.existsAsFile()) loadFilesAsync ({ f }, LoadKind::Recording, activeSpace);
+    else if (wasWaiting) notifyToast ("Nothing recorded: the signal never reached the Start at level.");
+}
+
+// ---------------------------------------------------------------- sessions
+String Model::currentSampleName() const
+{
+    for (int s = 0; s < NUM_SPACES; ++s)
+        if (const auto* item = spaceSample (s)) return File (item->path).getFileName();
+    return library.empty() ? String() : File (library.front()->path).getFileName();
+}
+
+var Model::toSessionJson() const
+{
+    auto r4 = [] (double v) { return std::round (v * 10000.0) / 10000.0; };
+    auto root = std::make_unique<DynamicObject>();
+    root->setProperty ("app", SESSION_APP_ID);
+    root->setProperty ("version", SESSION_VERSION);
+    root->setProperty ("savedAt", Time::getCurrentTime().toISO8601 (true));
+
+    // the whole library (also unused samples) + the samples of spaces still waiting for theirs
+    Array<var> samples;
+    StringArray paths;
+    auto addPath = [&] (const String& path, const String& name)
+    {
+        if (path.isEmpty() || paths.contains (path)) return;
+        paths.add (path);
+        auto o = std::make_unique<DynamicObject>();
+        o->setProperty ("path", path);
+        o->setProperty ("name", name);
+        samples.add (var (o.release()));
+    };
+    for (auto& s : library) addPath (s->path, File (s->path).getFileName());
+    for (auto& p : pending) if (p) addPath (p->path, p->name);
+    root->setProperty ("samples", samples);
+    // SessionStore::resolveSamples reads "activeSample": the sample of space A
+    int active = 0;
+    if (const auto* a = spaceSample (0)) active = std::max (0, paths.indexOf (a->path));
+    root->setProperty ("activeSample", active);
+
+    Array<var> spaces;
+    for (int s = 0; s < NUM_SPACES; ++s)
+    {
+        auto o = std::make_unique<DynamicObject>();
+        int idx = -1;
+        if (const auto* item = spaceSample (s)) idx = paths.indexOf (item->path);
+        else if (const auto& p = pending[(size_t) s]) idx = paths.indexOf (p->path);
+        o->setProperty ("name", kSpaceNames[s]);
+        o->setProperty ("sample", idx);
+        o->setProperty ("on", isSpaceOn (s));
+        const auto [cs, ce] = region (s);
+        auto clip = std::make_unique<DynamicObject>();
+        clip->setProperty ("start", r4 (cs));
+        clip->setProperty ("end", r4 (ce));
+        o->setProperty ("clip", var (clip.release()));
+        Array<var> boxes;
+        for (int b = 0; b < NUM_BOXES; ++b)
+        {
+            const auto p = boxPos (s, b);
+            auto bo = std::make_unique<DynamicObject>();
+            bo->setProperty ("name", kBoxes[b].name);
+            bo->setProperty ("x", r4 (p.x));
+            bo->setProperty ("y", r4 (p.y));
+            boxes.add (var (bo.release()));
+        }
+        o->setProperty ("boxes", boxes);
+        spaces.add (var (o.release()));
+    }
+    root->setProperty ("spaces", spaces);
+    root->setProperty ("activeSpace", kSpaceNames[activeSpace]);
+    root->setProperty ("backgroundColor", colourToHex (background));
+    root->setProperty ("guides", guidesVisible);
+    root->setProperty ("grainMarks", grainMarks);
+    root->setProperty ("masterVol", std::round (param ("masterVolume") * 10.0f) / 10.0f);
+    return var (root.release());
+}
+
+void Model::applyLook (const var& g)
+{
+    background = hexToColour (g["backgroundColor"].toString(), DEFAULT_BACKGROUND);
+    guidesVisible = g["guides"].isVoid() || (bool) g["guides"];
+    grainMarks = g["grainMarks"].isVoid() || (bool) g["grainMarks"];
+}
+
+bool Model::applySessionJson (const var& data, const File& sessionFile)
+{
+    if (! data.isObject()) return false;
+    if (data["app"].isString() && ! data["app"].toString().equalsIgnoreCase (SESSION_APP_ID)) return false;
+    const auto spacesVar = data["spaces"];
+    const auto* spaces = spacesVar.getArray();
+    if (spaces == nullptr) return false;
+    // in the plugin state the parameters (boxes, regions, On, volume) come from the APVTS part
+    const bool setParams = ! restoringState;
+    applyLook (data);
+    if (setParams) setParam ("masterVolume", (float) num (data["masterVol"], MIN_DB, MAX_DB, 0));
+
+    // sample index -> a library item, or a file to load, or missing
+    Array<File> toLoad;
+    StringArray missing;
+    std::vector<SampleRef> refs;
+    const auto samplesVar = data["samples"];
+    if (const auto* sa = samplesVar.getArray())
+        for (const auto& s : *sa)
+        {
+            SampleRef ref { s["name"].toString(), s["path"].toString() };
+            if (ref.name.isEmpty()) ref.name = ref.path.fromLastOccurrenceOf ("/", false, false).fromLastOccurrenceOf ("\\", false, false);
+            File f;
+            if (File::isAbsolutePath (ref.path) && File (ref.path).existsAsFile()) f = File (ref.path);
+            else if (sessionFile != File() && ref.name.isNotEmpty() && sessionFile.getSiblingFile (ref.name).existsAsFile())
+                f = sessionFile.getSiblingFile (ref.name);   // moved together with the session file
+            if (f != File()) ref.path = f.getFullPathName();
+            bool loaded = false;
+            for (auto& it : library) loaded |= it->path == ref.path;
+            if (! loaded)
+            {
+                if (f != File()) { if (! toLoad.contains (f)) toLoad.add (f); }
+                else if (ref.name.isNotEmpty()) missing.addIfNotAlreadyThere (ref.name);
+            }
+            refs.push_back (ref);
+        }
+
+    for (int s = 0; s < NUM_SPACES; ++s)
+    {
+        const var sp = s < spaces->size() ? (*spaces)[s] : var();
+        spaceSampleId[(size_t) s] = 0;
+        pending[(size_t) s].reset();
+        const int idx = (int) num (sp["sample"], -1, 1e6, -1);
+        if (idx >= 0 && idx < (int) refs.size())
+        {
+            if (auto* item = findSample (refs[(size_t) idx])) spaceSampleId[(size_t) s] = item->id;
+            else pending[(size_t) s] = refs[(size_t) idx];
+        }
+        pushSpaceSample (s);
+        const auto boxesVar = sp["boxes"];
+        const auto* boxes = boxesVar.getArray();
+        for (int b = 0; b < NUM_BOXES; ++b)
+        {
+            // by name (legend order as the fallback); a missing box goes to its default place
+            var bv;
+            if (boxes != nullptr)
+            {
+                for (const auto& v : *boxes) if (v["name"].toString() == kBoxes[b].name) bv = v;
+                if (bv.isVoid() && b < boxes->size() && ! (*boxes)[b]["name"].isString()) bv = (*boxes)[b];
+            }
+            const float x = (float) num (bv["x"], 0, 1, kBoxes[b].defX[s]);
+            const float y = (float) num (bv["y"], 0, 1, kBoxes[b].defY[s]);
+            for (int axis = 0; axis < 2; ++axis)
+            {
+                const int prm = axis == 0 ? kBoxes[b].xParam : kBoxes[b].yParam;
+                const float v = axis == 0 ? x : y;
+                if (prm < 0) unused[s][b][axis] = v;
+                else if (setParams)
+                {
+                    auto* p = apvts.getParameter (paramId (s, prm));
+                    p->beginChangeGesture();
+                    p->setValueNotifyingHost (v);
+                    p->endChangeGesture();
+                }
+            }
+        }
+        if (setParams)
+        {
+            const float cs = (float) num (sp["clip"]["start"], 0, 1, 0), ce = (float) num (sp["clip"]["end"], 0, 1, 1);
+            if (ce - cs >= MIN_REGION) { setParam (clipStartId (s), cs); setParam (clipEndId (s), ce); }
+            else { setParam (clipStartId (s), 0); setParam (clipEndId (s), 1); }
+            setParam (onId (s), sp["on"].isVoid() || (bool) sp["on"] ? 1.0f : 0.0f);
+        }
+    }
+    activeSpace = data["activeSpace"].toString() == "B" ? 1 : 0;
+    selected.clear();
+
+    if (! toLoad.isEmpty()) loadFilesAsync (toLoad, LoadKind::Restore, -1);
+    notifyBoxes();
+    notifySelection();
+    notifySpaces();
+    notifySettings();
+    String note;
+    if (! toLoad.isEmpty()) note << "loading " << toLoad.size() << " sample" << (toLoad.size() == 1 ? "" : "s");
+    if (! missing.isEmpty()) note << (note.isEmpty() ? "" : DOT) << "missing: " << missing.joinIntoString (", ")
+                                  << " (load them and the spaces link automatically)";
+    lastSessionNote = note;
+    return true;
+}
+
+String Model::selectSession (int index)
+{
+    lastSessionNote = {};
+    String msg = store.select (index);
+    if (lastSessionNote.isNotEmpty()) msg = msg.upToLastOccurrenceOf (".", false, false) + DOT + lastSessionNote + ".";
+    notifySessions();
+    return msg;
+}
+
+void Model::newSession()
+{
+    // boxes in the default layout, regions on the whole sounds, both spaces on; the library, the settings and
+    // play stay (DESIGN §6)
+    resetBoxes();
+    for (int s = 0; s < NUM_SPACES; ++s)
+    {
+        setParam (clipStartId (s), 0.0f);
+        setParam (clipEndId (s), 1.0f);
+        setParam (onId (s), 1.0f);
+    }
+    selected.clear();
+    {
+        const ScopedLock sl (store.lock);
+        store.selected = {};
+    }
+    notifyBoxes();
+    notifySelection();
+    notifySpaces();
+    notifySessions();
+    notifyToast ("New session: boxes in the default layout, whole sounds, both spaces on (samples kept).");
+}
+
+void Model::resetToDefault()
+{
+    setParam ("masterVolume", 0.0f);
+    for (int s = 0; s < NUM_SPACES; ++s) setParam (onId (s), 1.0f);
+    background = DEFAULT_BACKGROUND;
+    guidesVisible = true;
+    grainMarks = true;
+    notifySettings();
+    notifySpaces();
+    notifyToast ("Reset to default: every setting (boxes, samples and sessions kept).");
+}
+
+// ---------------------------------------------------------------- plugin state
+ValueTree Model::toValueTree() const
+{
+    ValueTree v ("MODEL");
+    v.setProperty ("recSource", kRecSourceIds[(int) recSource()], nullptr);
+    v.setProperty ("recThreshold", recThresholdDb(), nullptr);
+    v.setProperty ("session", JSON::toString (toSessionJson(), true), nullptr);
+    store.toState (v);
+    return v;
+}
+
+void Model::fromValueTree (const ValueTree& v)
+{
+    if (! v.hasType ("MODEL")) return;
+    if (! isRecorderActive())
+    {
+        const String id = v.getProperty ("recSource", kRecSourceIds[(int) RecSource::Input12]).toString();
+        for (int i = 0; i < kNumRecSources; ++i) if (id == kRecSourceIds[i]) recorder.source = i;
+    }
+    recorder.thresholdDb = jlimit (kRecThresholdOff, 0.0f, (float) (double) v.getProperty ("recThreshold", kRecThresholdOff));
+    notifyRecorder();
+    store.fromState (v);
+    notifySessions();
+    const var data = JSON::parse (v.getProperty ("session").toString());
+    if (data.isObject() && data["spaces"].isArray())
+    {
+        restoringState = true;
+        applySessionJson (data, {});
+        restoringState = false;
+    }
+}
+
+} // namespace grainbox

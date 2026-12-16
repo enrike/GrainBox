@@ -1,0 +1,113 @@
+// GrainBox — quick help. SPDX-License-Identifier: GPL-3.0-or-later
+#include "HelpOverlay.h"
+
+namespace grainbox
+{
+using namespace juce;
+using namespace ixi::ui;
+
+const char* const HELP_TEXT = R"(THE IDEA
+GrainBox is a granular sampler with two grain spaces, A (left half) and B (right half). Each space cuts its own sound into short grains and plays many of them at once, through its own reverb. In each space ten coloured boxes set how: where a box is, left <-> right (X) and bottom <-> top (Y), sets one or two values of the sound. Move the boxes and the texture changes while it plays.
+
+GET STARTED
+- Load a sound: Load Sample(s) in the SPACE card, or drop audio files on a half of the field (that space takes it). The first sound loaded also goes to the other space if it has none.
+- Press Play (top bar, or Space). GrainBox starts stopped.
+- Drag the boxes. The Blue box chooses where in the sound the grains come from: the waveform under it is the sound (or its region), start on the left, end on the right.
+
+THE TWO SPACES
+- A and B play together, each with its own sound, region, boxes and reverb. Click a half (or press Tab) to make it the active space: the SPACE card and the keys 1...0 act on it, and its letter is blue.
+- Right-click a half (or the On / Off switch in the SPACE card) switches that space on or off; an off space fades out and shows a grey veil.
+
+THE BOXES (key, colour: X | Y)
+1  Orange: grain duration (0.01 to 1.5 s) | grains per second (1 to 60)
+2  Pale orange: random width of the duration (0 to 0.4 s) | how often it changes (0 to 10 Hz)
+3  Red: - | rate, the playback speed of each grain (-2 to +2: 1 = as recorded, 0 = still, below 0 = backwards)
+4  Pale red: random width of the rate (0 to 0.3) | how often it changes (0 to 10 Hz)
+5  Blue: position of the grains in the sound (start of the region on the left, end on the right) | -
+6  Pale blue: random width of the position (0 to 0.4 s) | how often it changes (0 to 10 Hz)
+7  Yellow: pan spread (grains spread from the centre to both sides) | amplitude
+8  Green: - | reverb send
+9  Violet: comb delay of the reverb (x 0.01 to 6) | comb decay (0.01 to 10 s)
+0  Teal: allpass delay of the reverb (x 0.01 to 10) | allpass decay (0.01 to 20 s)
+- A random rate of 0 Hz keeps its last random value. The dotted lines join each box to the box that varies it at random (and Green to the two reverb boxes).
+- Click selects a box (and makes its space active); Shift / Ctrl / Cmd + click adds or removes boxes; drag on empty space to box-select over both halves. Ctrl / Cmd + A selects the ten boxes of the active space; 1...9 and 0 select one of them.
+- Drag a box to move it (the selected boxes move together; each stays inside its half). Arrow keys move the selection (Shift: five times more).
+- The BOX card shows the selected box's values; hovering a box shows them too. Click a colour in the BOX card's legend to select that box. Every box axis is also a plugin parameter, so a host can automate it (the box moves).
+- Each grain draws a thin line on the field where it reads the sound (Grain marks, in SETTINGS).
+
+SOUNDS AND REGIONS
+- The Sample menu (SPACE card) chooses the sound of the active space from the library. Stereo files are played as mono. Under it: Load Sample(s); delete (click twice) removes the sample shown from the library (a space that used it takes the next one); delete all (click twice) empties the library. The files on disk are never touched.
+- Region (Start / Len): the part of the sound the active space uses. Drag the handles to set the start and the end, drag between them to shift both, double-click between them to go back to the whole sound. Grains wrap inside the region.
+
+SAMPLING
+- Records a sound into the library. Source: Input 1, Input 2, Input 1+2 (stereo), GrainBox output (after the master Vol) or Input + GrainBox output.
+- The inputs are the ones chosen in Options > Audio/MIDI Settings. In a plugin the host has to give GrainBox an audio input (not every host does it for an instrument); GrainBox output can always be recorded. The input is never heard through GrainBox.
+- Start at (off when all the way left) waits until the sound reaches that level (the amber mark on the meter).
+- Sample (or R) starts, and again stops. Each recording is saved at once as Music/GrainBox/recordings/rec-001.wav, rec-002.wav... (32-bit float), added to the library and given to the active space. Recordings stop by themselves after 1 minute.
+
+SETTINGS & SESSIONS, TOP BAR
+- Session: Save writes everything to a .json file (grainbox-<sample>-<date>.json): the boxes of both spaces, their sounds, regions and On / Off, the settings and the list of samples. The audio itself is not copied: samples are found by their path or, if they moved, next to the .json file; missing ones are listed and link automatically once you load them.
+- Saved and imported sessions go to the menu (kept when you close GrainBox). Pick one to load it; pick the current one again to go back to how it was saved. Switching sessions never starts or stops Play. Import accepts several files (also dropped .json files): the first one is loaded. Sessions of other apps are refused. The x removes the selected session from the menu (the file stays).
+- new session (click twice): the boxes back to their starting places, whole sounds, both spaces on; the samples and the menu are kept. reset to default (click twice): the settings back to default (background, guides, grain marks, master Vol, both spaces on); boxes, samples and sessions are kept.
+- Background changes the field colour; Guides (G) shows or hides the waveform, the names and the placeholder text; Grain marks shows or hides the grain lines.
+- The plugin state saved by your DAW includes the boxes, the regions and the sample paths, which are reloaded automatically.
+- Top bar: Play / Stop; CPU load and grains sounding; L/R meters in dBFS with peak values (red above 0 dB, click to reset); master Vol; Rec WAV records the master output (24-bit stereo) to Music/GrainBox until you press Stop Rec.
+- Standalone app: Options only has the audio settings; use Session to save and load.
+
+SHORTCUTS
+Space ................. Play / stop
+Tab ................... Switch the active space (A / B)
+1 ... 9, 0 ............ Select a box of the active space
+Arrows (+Shift) ....... Move the selected boxes
+Ctrl / Cmd + A ........ Select the boxes of the active space
+Right click ........... Space on / off
+G ..................... Show / hide guides
+R ..................... Sampling on / off
+Esc ................... Close this help / stop (Play off)
+H / ? ................. This help
+
+grainBox 0.1 Beta was made by ixi software in 2004 with SuperCollider 3; this is its JUCE version, by www.ixi-audio.net.
+GrainBox is free software under the GNU GPL v3 or later.)";
+
+HelpOverlay::HelpOverlay()
+{
+    body.setMultiLine (true, true);
+    body.setReadOnly (true);
+    body.setScrollbarsShown (true);
+    body.setCaretVisible (false);
+    body.setFont (sans (12.5f));
+    body.setColour (TextEditor::backgroundColourId, Colours::white);
+    body.setColour (TextEditor::outlineColourId, Colours::transparentBlack);
+    body.setColour (TextEditor::focusedOutlineColourId, Colours::transparentBlack);
+    body.setColour (TextEditor::textColourId, slate700);
+    body.setText (String::fromUTF8 (HELP_TEXT), false);
+    body.setWantsKeyboardFocus (false);
+    addAndMakeVisible (body);
+    closeBtn.onClick = [this] { setVisible (false); };
+    addAndMakeVisible (closeBtn);
+}
+
+void HelpOverlay::paint (Graphics& g)
+{
+    g.fillAll (slate900.withAlpha (0.45f));
+    g.setColour (Colours::white); g.fillRoundedRectangle (panelArea.toFloat(), 8.0f);
+    g.setColour (slate800); g.drawRoundedRectangle (panelArea.toFloat().reduced (0.5f), 8.0f, 1.0f);
+    g.setColour (slate900); g.setFont (sans (15.0f, true));
+    g.drawText ("GrainBox", panelArea.getX() + 16, panelArea.getY() + 10, 100, 22, Justification::centredLeft);
+    g.setColour (muted); g.setFont (sans (11.0f));
+    g.drawText ("quick help", panelArea.getX() + 114, panelArea.getY() + 10, 100, 22, Justification::centredLeft);
+    g.setFont (mono (9.0f));
+    g.drawText ("Esc to close", panelArea.getRight() - 116, panelArea.getY() + 10, 100, 22, Justification::centredRight);
+    g.setColour (slate200);
+    g.fillRect (panelArea.getX(), panelArea.getY() + 40, panelArea.getWidth(), 1);
+    g.fillRect (panelArea.getX(), panelArea.getBottom() - 48, panelArea.getWidth(), 1);
+}
+
+void HelpOverlay::resized()
+{
+    panelArea = getLocalBounds().reduced (16).withSizeKeepingCentre (std::min (680, getWidth() - 32), std::min (760, (int) (getHeight() * 0.88)));
+    body.setBounds (panelArea.getX() + 12, panelArea.getY() + 44, panelArea.getWidth() - 24, panelArea.getHeight() - 96);
+    closeBtn.setBounds (panelArea.getRight() - 16 - 70, panelArea.getBottom() - 38, 70, 28);
+}
+
+} // namespace grainbox

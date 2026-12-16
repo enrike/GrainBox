@@ -25,9 +25,9 @@ How the original's two spaces, boxes and sound process (`docs/ORIGINAL.md`) fit 
   visible. Boxes never leave their half; a dragged group is clamped box by box.
 - No distances between objects carry meaning here, so no "height units": resizing the window only stretches the
   halves.
-- The **waveform** of the space's region fills its half horizontally: Blue X = 0 is the region's start (left edge),
-  Blue X = 1 its end, so the Blue box sits over the part of the sound the grains come from ("start: left, end:
-  right", ReadMe).
+- The **waveform** of the space's region fills its half horizontally, between the centres of a box at X = 0 and at
+  X = 1 (7 px from each edge): Blue X = 0 is the region's start, Blue X = 1 its end, so the Blue box sits exactly
+  over the part of the sound the grains come from ("start: left, end: right", ReadMe).
 
 ## 3. Boxes and parameters
 
@@ -59,7 +59,7 @@ with the new range; Violet X so that the combs sit where the original's clipped 
 
 | Box | A (x, y) | B (x, y) | Gives (A) |
 |---|---|---|---|
-| Orange | 0.48, 0.50 | 0.48, 0.50 | 0.110 s, 7.75 /s |
+| Orange | 0.48, 0.50 | 0.48, 0.50 | 0.111 s, 7.75 /s |
 | Pale orange | 0.05, 0.17 | 0.05, 0.30 | 0.02 s, 1.7 Hz |
 | Red | 0.33, 0.75 | 0.40, 0.75 | rate 1 |
 | Pale red | 0.10, 0.20 | 0.10, 0.18 | 0.03, 2 Hz |
@@ -129,12 +129,14 @@ closed and when rendering offline. Two `GrainSpace`s, summed into the master.
 - background colour (setting, default white); with guides on (G): the faint waveform of the region (slate 300,
   centred, full width), the space letter and sound name at the top left ("A · ice.wav"), a placeholder "Drop a
   sound here or use Load Sample(s)" when the space has none, and a grey veil + "Off" when the space is off; the
-  active space's letter in blue;
+  active space's letter in blue (with the guides hidden, a 2 px blue line on top of the active half); the grey
+  veil + "Off" shows with or without guides (it is state, not a guide);
 - the grain marks (switch "Grain marks", default on): a thin vertical line per grain at its read position, in the
   Blue box's colour, alpha following the grain's envelope and amp, gone when the grain ends;
 - the dotted connections, then the 10 boxes as 14 px squares filled with their colour (alpha as the original) and a
   1 px darker border; the guide's selection mark (blue frame 3 px out + white line); selected boxes on top;
-- hover / drag tooltip: "Orange · Grain duration 0.11 s · Trigger rate 7.75 /s" (unused axis left out);
+- hover tooltip and, while dragging, the same text in a label next to the dragged box: "A Orange · Grain duration
+  0.111 s · Trigger rate 7.75 /s" (unused axis left out);
 - redraw 15 fps, 60 fps while dragging (guide).
 
 **Mouse**: click a box = select it (and its space becomes active); Shift-click adds / removes; drag = move the
@@ -147,7 +149,7 @@ the first one becomes that space's sound.
 **Right panel cards**:
 - **SPACE**: an A | B two-segment toggle (the active space; Tab); then for the active space: On / Off toggle; Sample
   menu; `Load Sample(s) | delete | delete all`; separator; `Region (Start / Len)` (guide).
-- **BOX**: the selected box: colour swatch + name; `X  Grain duration  0.110 s` / `Y  Trigger rate  7.75 /s` (mono
+- **BOX**: the selected box: colour swatch + name; `X  Grain duration  0.111 s` / `Y  Trigger rate  7.75 /s` (mono
   values); "3 boxes selected" for several; "Click a box" when none. Under it the compact legend: 10 swatches with
   short names in two columns; clicking one selects that box in the active space.
 - **SAMPLING** (guide, R).
