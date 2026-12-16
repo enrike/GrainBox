@@ -15,7 +15,9 @@ Native (JUCE) port of grainBox (ixi software, 2004, SuperCollider 3).
     (Play / Stop, CPU and grains badge, meters, Vol, Rec WAV), Help, keys, drag and drop per half, sessions,
     plugin state;
   - tests: engine (44.1 / 48 / 96 kHz), plugin (processor + model + editor, keys, mouse, sessions, state,
-    sampling, snapshots), host (VST3 + LV2), all passing here; also built with ASan + UBSan (see below);
+    sampling, snapshots), host (VST3 + LV2), all passing here; also built with ASan + UBSan
+    (`scripts/asan-build.sh`): no reports (JUCE's LV2 host, used only by the host test, needs one workaround,
+    see the notes for the guide in `docs/DECISIONS.md`);
   - `amiu.aif` and `hole.aif` from the original in `plugin/tests/data/` (decision 20, owner's OK);
   - README in the shape of the other apps, `docs/screenshot.png`.
 - Not tried yet: the CI (nothing pushed), pluginval (runs in the CI full build), macOS / Windows.

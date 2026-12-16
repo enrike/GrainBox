@@ -90,6 +90,7 @@ VST3 / LV2 loaded by a test host):
 ```bash
 ctest --test-dir build -C Release
 scripts/run-gui-tests.sh ctest --test-dir build   # on a headless Linux box (needs xvfb and openbox)
+scripts/asan-build.sh                              # the same tests built with ASan + UBSan (Linux)
 ```
 
 ## Building on GitHub (Windows / macOS / Linux)

@@ -103,3 +103,19 @@ the choice made here is marked *(chosen in the session)*, so the owner can chang
   `rand` values drawn when the SynthDef was built) and shows multichannel expansion as it really happened. The
   UGens' exact behaviour comes from SuperCollider's `server/plugins/*.cpp` (raw.githubusercontent.com is
   reachable from the sessions).
+- **ASan + UBSan run of the tests** (the owner asked for it; no script in the guide): `scripts/asan-build.sh` builds
+  the engine, plugin and host tests with `-fsanitize=address,undefined -fno-sanitize-recover=undefined`
+  (RelWithDebInfo, `-O1`, IPO off, as `tsan-build.sh`) and runs them. JUCE 9.0.6's **LV2 host** (only the test host
+  uses it) reads an uninitialised `bool` (`juce_LV2PluginFormat.cpp`, `ConfiguredEditorComponent::resizingSelf`,
+  when the plugin's UI asks for a resize while it is being built): UBSan stops the host test there. The script
+  compiles the host test's `juce_audio_processors.cpp` again with `-fno-sanitize=bool`; the plugin keeps every
+  check. Worth a script in the guide's templates and a line in §10.
+- **Boxes as host parameters** (decision 16): a custom `NormalisableRange` whose `convertFrom0to1` /
+  `convertTo0to1` are the original's warp makes the parameter's normalised value equal the box coordinate, so a
+  box is moved with `setValueNotifyingHost (coordinate)` between `beginChangeGesture` / `endChangeGesture` (one
+  gesture per drag, opened on the first movement) and the field just reads `getValue()`. Could go to the guide
+  for apps whose field positions are parameters.
+- **Synthetic mouse drags in the plugin tests**: a `mouseDrag` that checks
+  `ModifierKeys::getCurrentModifiersRealtime().isAnyMouseButtonDown()` (StockSynth) ends the drag at once when the
+  tests send synthetic events; trust the event in `mouseDrag` and catch a lost mouse-up in the timer instead, so
+  the tests can drag boxes and frames for real.
