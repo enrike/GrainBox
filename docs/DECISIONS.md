@@ -72,7 +72,9 @@ the choice made here is marked *(chosen in the session)*, so the owner can chang
     the sign (backwards mirrors forwards). Pitch range of the grid: −36 st (rate 1/8) … +12 st (rate 2, the top);
   - Harmonic = the harmonic series of the lowest pitch, rate 1/8: the rates k/8, evenly spaced on the linear axis,
     with the sample's own pitch as h8;
-  - Cents: 10-cent steps where they are at least 2 px apart at that rate, else 50 (Lauki's rule per position);
+  - Cents: 10-cent steps where they are at least 3 px apart at that rate, else 50 (Lauki's rule per position, 3 px
+    instead of 2 so the ruler stays readable); drawn as Lauki's: a dashed line per semitone, the ruler of ticks on
+    the left at those marks, semitone labels every 1, 2, 3, 6 or 12 st as each octave has room;
   - a dragged Red box near the middle (|r| < 1/16) lands on 0 (silence stays reachable); arrows step a Red box to
     the next grid line (0 and both signs included);
   - Scale / Harmonic also quantise the rate every grain plays (Red + the Pale red random), in the engine; 0 stays 0;

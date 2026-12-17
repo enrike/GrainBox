@@ -38,6 +38,13 @@ inline double quantiseRate (ixi::PitchGrid grid, int scale, double rate) noexcep
     return std::copysign (rateOfSemitones (q), rate);
 }
 
+/** The Cents grid's step at a rate: 10 cents where they are at least 3 px apart on the field there, else 50 (Lauki's
+    ruler rule, per position since the axis is linear in rate). pxPerRate: field pixels per unit of rate. */
+inline int centsStepAt (double absRate, double pxPerRate) noexcept
+{
+    return absRate * (std::exp2 (10.0 / 1200.0) - 1.0) * pxPerRate >= 3.0 ? 10 : 50;
+}
+
 /** Where a dragged Red box lands. centsStep: the Cents grid's step (10 or 50, from the field's height). */
 inline double snapRate (ixi::PitchGrid grid, int scale, double rate, int centsStep) noexcept
 {

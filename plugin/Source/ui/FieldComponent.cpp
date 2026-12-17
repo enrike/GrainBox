@@ -190,15 +190,15 @@ void FieldComponent::paintHalfGuides (Graphics& g, int s)
 
 void FieldComponent::paintGrid (Graphics& g, int s)
 {
-    // the pitch grid of the space on the Red box's rate axis (decision 23; drawn as Lauki's): Cents = a dashed line
-    // on every semitone, Scale / Harmonic = solid lines where the Red box lands and the grains sound; the root and
+    // the pitch grid of the space on the Red box's rate axis (decision 23; drawn as Lauki's): Cents = paintCents,
+    // Scale / Harmonic = solid lines where the Red box lands and the grains sound; the root and
     // its octaves (h1, h2, h4...) stronger. Mirrored below the middle (backwards), labels on the left (st) or right (h).
     const auto grid = model.pitchGrid (s);
     if (grid == ixi::PitchGrid::Off) return;
     const auto half = halfBounds (s);
     const bool dark = model.background[(size_t) s].getPerceivedBrightness() < 0.5f;
-    const Colour lineCol = dark ? Colours::white : Colour (0xff475569), dashCol = dark ? Colours::white : Colour (0xff94a3b8);
-    const float dashes[] = { 3.0f, 3.0f };
+    if (grid == ixi::PitchGrid::Cents) { paintCents (g, s, dark); return; }
+    const Colour lineCol = dark ? Colours::white : Colour (0xff475569);
     float lastY[2] = { 1e9f, -1e9f };            // last line drawn above / below the middle (lines closer than 3 px are left out)
     float lastLabel[2] = { 1e9f, -1e9f };
     int k = 0;
@@ -212,16 +212,8 @@ void FieldComponent::paintGrid (Graphics& g, int s)
             const float gap = std::abs (y - lastY[side]);
             if (gap < 3.0f && ! strong) continue;
             lastY[side] = y;
-            if (grid == ixi::PitchGrid::Cents)
-            {
-                g.setColour (dashCol.withAlpha (strong ? 0.55f : 0.30f));
-                g.drawDashedLine (Line<float> (half.getX(), y + 0.5f, half.getRight(), y + 0.5f), dashes, 2, 1.0f);
-            }
-            else
-            {
-                g.setColour (lineCol.withAlpha (strong ? (dark ? 0.45f : 0.70f) : (dark ? 0.22f : 0.38f)));
-                g.fillRect (half.getX(), y, half.getWidth(), 1.0f);
-            }
+            g.setColour (lineCol.withAlpha (strong ? (dark ? 0.45f : 0.70f) : (dark ? 0.22f : 0.38f)));
+            g.fillRect (half.getX(), y, half.getWidth(), 1.0f);
             if (! strong || y < half.getY() + 30 || y > half.getBottom() - 8 || std::abs (y - lastLabel[side]) < 12) continue;
             lastLabel[side] = y;
             g.setColour (dark ? Colours::white.withAlpha (0.7f) : muted);
@@ -235,6 +227,77 @@ void FieldComponent::paintGrid (Graphics& g, int s)
             }
         }
     });
+}
+
+void FieldComponent::paintCents (Graphics& g, int s, bool dark)
+{
+    // Cents (as Lauki's ruler, on the rate axis): a dashed line on every semitone (octaves stronger), the ruler of
+    // ticks on the left at the marks the Red box lands on (10 or 50 cents, centsStepAt, as Model::snapBoxY) — semitones long, half semitones middle, cents short — and the semitone labels,
+    // every 1, 2, 3, 6 or 12 semitones as the room allows in each octave. Mirrored below the middle (backwards).
+    // Ticks or lines too close to the last one are left out (they crowd towards the middle, where rate 1/8 is).
+    const auto half = halfBounds (s);
+    const auto r = half.reduced (BOX_PX * 0.5f);
+    const double pxPerRate = r.getHeight() / (double) (kParamSpecs[Rate].max - kParamSpecs[Rate].min);
+    const Colour dashCol = dark ? Colours::white : Colour (0xff94a3b8);
+    const Colour tickSemi = dark ? Colours::white.withAlpha (0.6f) : Colour (0xff94a3b8),
+                 tickFine = dark ? Colours::white.withAlpha (0.35f) : Colour (0xffcbd5e1);
+    const float dashes[] = { 3.0f, 3.0f };
+    auto yOf = [&] (double rate, int side) { return std::round (toPx (s, { 0.0f, unmapParam (Rate, (float) (side == 0 ? rate : -rate)) }).y); };
+    const int lo = (int) RATE_GRID_LO_ST * 100, hi = (int) RATE_GRID_HI_ST * 100;
+
+    // semitone lines, from the top down (the room is widest at high rates)
+    float lastLine[2] = { -1e9f, 1e9f };
+    for (int c = hi; c >= lo; c -= 100)
+        for (int side = 0; side < 2; ++side)
+        {
+            const float y = yOf (rateOfSemitones (c / 100.0), side);
+            const bool octave = (c / 100) % 12 == 0;
+            if (std::abs (y - lastLine[side]) < 3.0f && ! octave) continue;
+            lastLine[side] = y;
+            g.setColour (dashCol.withAlpha (c == 0 ? 0.55f : octave ? 0.45f : 0.30f));
+            g.drawDashedLine (Line<float> (half.getX(), y + 0.5f, half.getRight(), y + 0.5f), dashes, 2, 1.0f);
+        }
+
+    // the ruler of ticks
+    float lastTick[2] = { -1e9f, 1e9f };
+    for (int c = hi; c >= lo; c -= 10)
+    {
+        const double rate = rateOfSemitones (c / 100.0);
+        const bool semi = c % 100 == 0, halfT = c % 50 == 0;
+        if (! halfT && centsStepAt (rate, pxPerRate) != 10) continue;   // 50-cent marks there (as the snapping)
+        const float tw = semi ? 11.0f : halfT ? 7.0f : 4.0f, th = semi ? 1.5f : 1.0f;
+        for (int side = 0; side < 2; ++side)
+        {
+            const float y = yOf (rate, side);
+            if (std::abs (y - lastTick[side]) < 3.0f) continue;
+            lastTick[side] = y;
+            g.setColour (semi ? tickSemi : tickFine);
+            g.fillRect (half.getX(), y - th / 2, tw, th);
+        }
+    }
+
+    // semitone labels: per octave, every 1, 2, 3, 6 or 12 semitones, the smallest step at least 14 px tall at the
+    // octave's lowest pitch (so the labels are regular inside an octave)
+    g.setFont (mono (9.0f));
+    g.setColour (dark ? Colours::white.withAlpha (0.7f) : muted);
+    float lastLabel[2] = { -1e9f, 1e9f };
+    for (int st = (int) RATE_GRID_HI_ST; st >= (int) RATE_GRID_LO_ST; --st)
+    {
+        const double rate = rateOfSemitones ((double) st);
+        const int octaveLow = (int) std::floor (st / 12.0) * 12;
+        const double pxSt = rateOfSemitones ((double) octaveLow) * (std::exp2 (1.0 / 12.0) - 1.0) * pxPerRate;
+        int every = 0;
+        for (int k : { 1, 2, 3, 6, 12 }) if (pxSt * k >= 14.0) { every = k; break; }
+        if (every == 0 || st % every != 0) continue;
+        for (int side = 0; side < 2; ++side)
+        {
+            const float y = yOf (rate, side);
+            if (y < half.getY() + 30 || y > half.getBottom() - 10 || std::abs (y - lastLabel[side]) < 12.0f) continue;
+            lastLabel[side] = y;
+            g.drawText ((st > 0 ? "+" : "") + String (st) + (st == 0 ? " st" : ""),
+                        Rectangle<float> (half.getX() + 16, y - 7, 48, 14), Justification::centredLeft);
+        }
+    }
 }
 
 void FieldComponent::paintMarks (Graphics& g)
