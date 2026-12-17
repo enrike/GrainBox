@@ -43,6 +43,10 @@ Native (JUCE) port of grainBox (ixi software, 2004, SuperCollider 3).
   `next`): Lauki's ruler of ticks on the left at the marks the Red box lands on, labels every 1 / 2 / 3 / 6 / 12 st
   per octave, one rule (`centsStepAt`, 3 px) for the ruler and the snapping; snapshot `editor_cents.png` in the tests.
 
+- **v0.1.0 released** (2026-12-17): https://github.com/enrike/GrainBox/releases/tag/v0.1.0, tag on `main` 5228a8e
+  (after the Cents fix, PR #2), packages for Linux, macOS (unsigned) and Windows. The tag build's macOS job first
+  found no GitHub runner (capacity) and was cancelled; re-running the failed jobs passed and made the Release.
+
 ## Open
 
 - Design decisions (§6 of `docs/DESIGN-REVIEW.md`): written in the guide (merged: ixi-juce-guide PR #21, main e24aa7e); the other apps'
