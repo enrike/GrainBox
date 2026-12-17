@@ -145,3 +145,8 @@ the choice made here is marked *(chosen in the session)*, so the owner can chang
   `ModifierKeys::getCurrentModifiersRealtime().isAnyMouseButtonDown()` (StockSynth) ends the drag at once when the
   tests send synthetic events; trust the event in `mouseDrag` and catch a lost mouse-up in the timer instead, so
   the tests can drag boxes and frames for real.
+- **Design consistency review** (owner, 2026-12-17; `docs/DESIGN-REVIEW.md`): building every app's `main` here and
+  opening them in the same Xvfb gave screenshots that compare like with like; the main gap is two look systems
+  (Lauki and SonicPen do not use `IxiUiKit.h`: smaller fonts and bold in the panel). The guide lacks a precise look
+  spec (font and size per element, weights, metrics, card names and order) and a script for the side-by-side
+  screenshot: both worth adding to the guide.
