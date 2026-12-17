@@ -230,41 +230,6 @@ void RecMeter::paint (Graphics& g)
     }
 }
 
-// ---------------------------------------------------------------- LegendItem
-LegendItem::LegendItem (int b) : box (b)
-{
-    setMouseCursor (MouseCursor::PointingHandCursor);
-    String tip = String (kBoxes[b].name) + " (key " + String ((b + 1) % 10) + "): ";
-    const int x = kBoxes[b].xParam, y = kBoxes[b].yParam;
-    tip << "X = " << (x >= 0 ? String (kParamSpecs[x].name).toLowerCase() : String ("-"))
-        << ", Y = " << (y >= 0 ? String (kParamSpecs[y].name).toLowerCase() : String ("-")) << ". Click: select it in the active space";
-    setTooltip (tip);
-}
-
-void LegendItem::paint (Graphics& g)
-{
-    auto r = getLocalBounds().toFloat();
-    if (selected || isMouseOver())
-    {
-        g.setColour (selected ? Colour (0xffdbeafe) : slate100);
-        g.fillRoundedRectangle (r, 3.0f);
-    }
-    const auto sw = Rectangle<float> (4, (r.getHeight() - 10) * 0.5f, 10, 10);
-    const auto col = boxColour (box);
-    g.setColour (Colours::white);
-    g.fillRect (sw);
-    g.setColour (col);
-    g.fillRect (sw);
-    g.setColour (col.withAlpha (1.0f).darker (0.5f).withAlpha (std::max (0.6f, col.getFloatAlpha())));
-    g.drawRect (sw, 1.0f);
-    g.setFont (mono (9.0f));
-    g.setColour (muted);
-    g.drawText (String ((box + 1) % 10), Rectangle<float> (18, 0, 10, r.getHeight()), Justification::centredLeft);
-    g.setFont (sans (10.5f));
-    g.setColour (slate700);
-    g.drawText (kBoxes[box].name, Rectangle<float> (28, 0, r.getWidth() - 28, r.getHeight()), Justification::centredLeft, true);
-}
-
 // ---------------------------------------------------------------- InspectorContent
 InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) : region (m), model (m), apvts (a)
 {
@@ -279,7 +244,7 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     // ---------------- SPACE
     add ({ &spaceHead, &spaceBadge });
     spaceLbl.setText ("Space");
-    spaceSeg.setTooltip ("The active space: A (left half) or B (right half). The card, the legend and the keys 1...0 act on it (Tab)");
+    spaceSeg.setTooltip ("The active space: A (left half) or B (right half). The card and the keys 1...0 act on it (Tab)");
     spaceSeg.onChange = [this] (int i) { if (! updating) model.setActiveSpace (i); };
     add ({ &spaceLbl, &spaceSeg });
     initRow (onRow, "On", "An off space plays no grains (its sound fades out). Right-click its half on the field: on / off");
@@ -316,14 +281,33 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     regionLbl.setText ("Region (Start / Len)");
     add ({ &regionLbl, &region, &regionIn, &regionLen, &regionOut });
 
-    // ---------------- BOX
-    add ({ &boxHead, &boxBadge, &boxName, &xLine, &yLine });
-    for (int b = 0; b < NUM_BOXES; ++b)
+    // pitch grid of the active space on the Red box's rate axis (decision 23): Lauki's / Slicer's selectors
+    gridLbl.setText ("Grid");
+    for (int i = 0; i < ixi::kNumPitchGrids; ++i) gridBox.addItem (ixi::kPitchGridNames[i], i + 1);
+    gridBox.setTooltip ("What the Red box (rate) of the active space sticks to. Scale and Harmonic also keep every grain's rate on the grid.");
+    gridBox.onChange = [this]
     {
-        legend.push_back (std::make_unique<LegendItem> (b));
-        legend.back()->onClick = [this, b] { model.selectBoxInActiveSpace (b); };
-        addAndMakeVisible (*legend.back());
-    }
+        const int g = gridBox.getSelectedId() - 1;
+        if (updating || g < 0) return;
+        const int s = model.activeSpace;
+        model.setPitchGrid (s, (ixi::PitchGrid) g);
+        static const char* msg[] = { "pitch grid off: the Red box moves freely.",
+                                     "the Red box snaps to the cent marks.",
+                                     "every grain plays in the scale (root = the sample's own pitch, rate 1).",
+                                     "every grain plays on the harmonic series of rate 1/8 (the sample's own pitch is h8)." };
+        model.notifyToast ("Space " + String (kSpaceNames[s]) + ": " + msg[g]);
+    };
+    for (int i = 0; i < ixi::kNumScales; ++i) scaleBox.addItem (ixi::kScales[i].name, i + 1);
+    scaleBox.setTooltip ("Scale for the Scale grid. Its root is the sample's own pitch (rate 1).");
+    scaleBox.onChange = [this]
+    {
+        const int sc = scaleBox.getSelectedId() - 1;
+        if (updating || sc < 0) return;
+        const int s = model.activeSpace;
+        model.setScale (s, sc);
+        model.notifyToast ("Space " + String (kSpaceNames[s]) + " scale: " + ixi::kScales[sc].name + ".");
+    };
+    add ({ &gridLbl, &gridBox, &scaleBox });
 
     // ---------------- SAMPLING (from Lauki)
     add ({ &samplingHead, &recBadge, &recMeter });
@@ -349,29 +333,16 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     sessionRow.onNew = [this] { model.newSession(); };
     sessionRow.onReset = [this] { model.resetToDefault(); };
     bgLbl.setText ("Background");
-    bgBtn.onClick = [this]
+    for (int s = 0; s < NUM_SPACES; ++s)
     {
-        auto cs = std::make_unique<ColourSelector> (ColourSelector::showColourspace | ColourSelector::showSliders);
-        cs->setCurrentColour (model.background, dontSendNotification);
-        cs->setSize (240, 260);
-        struct L : ChangeListener
-        {
-            Model& m;
-            explicit L (Model& x) : m (x) {}
-            void changeListenerCallback (ChangeBroadcaster* b) override
-            {
-                m.background = static_cast<ColourSelector*> (b)->getCurrentColour().withAlpha (1.0f);
-                m.notifySettings();
-            }
-        };
-        static std::unique_ptr<L> listener;
-        listener = std::make_unique<L> (model);
-        cs->addChangeListener (listener.get());
-        CallOutBox::launchAsynchronously (std::move (cs), bgBtn.getScreenBounds(), nullptr);
-    };
-    guidesBtn.setTooltip ("Show or hide the waveforms, the space names and the hints on the field (G)");
+        bgBtn[s].setButtonText (kSpaceNames[s]);
+        bgBtn[s].setFontPx (10.0f);
+        bgBtn[s].onClick = [this, s] { openColourPicker (s); };
+        addAndMakeVisible (bgBtn[s]);
+    }
+    guidesBtn.setTooltip ("Show or hide the waveforms, the pitch grids, the space names and the hints on the field (G)");
     guidesBtn.onClick = [this] { if (onToggleGuides) onToggleGuides(); };
-    add ({ &bgLbl, &bgBtn, &bgHex, &guidesBtn });
+    add ({ &bgLbl, &guidesBtn });
     initRow (marksRow, "Grain marks", "Each grain draws a thin line on the field where it reads the sound");
     marksRow.seg.onChange = [this] (bool on) { if (! updating) { model.grainMarks = on; model.notifySettings(); } };
 
@@ -384,6 +355,28 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
 }
 
 InspectorContent::~InspectorContent() { model.removeListener (this); }
+
+void InspectorContent::openColourPicker (int space)
+{
+    auto cs = std::make_unique<ColourSelector> (ColourSelector::showColourspace | ColourSelector::showSliders);
+    cs->setCurrentColour (model.background[(size_t) space], dontSendNotification);
+    cs->setSize (240, 260);
+    struct L : ChangeListener
+    {
+        Model& m;
+        int s;
+        L (Model& x, int sp) : m (x), s (sp) {}
+        void changeListenerCallback (ChangeBroadcaster* b) override
+        {
+            m.background[(size_t) s] = static_cast<ColourSelector*> (b)->getCurrentColour().withAlpha (1.0f);
+            m.notifySettings();
+        }
+    };
+    static std::unique_ptr<L> listener;
+    listener = std::make_unique<L> (model, space);
+    cs->addChangeListener (listener.get());
+    CallOutBox::launchAsynchronously (std::move (cs), bgBtn[space].getScreenBounds(), nullptr);
+}
 
 void InspectorContent::rebuildSampleList()
 {
@@ -420,13 +413,20 @@ void InspectorContent::syncFromModel()
     syncRegionLabels();
     region.repaint();
 
-    bgBtn.setStyle ({ model.background, model.background.brighter (0.1f), line, slate700 });
-    bgBtn.setTooltip ("Field colour #" + model.background.toDisplayString (false).toLowerCase() + ". Click to change it");
-    bgHex.setText ("#" + model.background.toDisplayString (false).toLowerCase());
+    for (int i = 0; i < NUM_SPACES; ++i)
+    {
+        const auto c = model.background[(size_t) i];
+        bgBtn[i].setStyle ({ c, c.brighter (0.1f), line, c.getPerceivedBrightness() < 0.5f ? Colours::white : slate700 });
+        bgBtn[i].setTooltip ("Colour of space " + String (kSpaceNames[i]) + (i == 0 ? " (left half)" : " (right half)") + " #"
+                             + c.toDisplayString (false).toLowerCase() + ". Click to change it");
+    }
+    const auto grid = model.pitchGrid (s);
+    gridBox.setSelectedId ((int) grid + 1, dontSendNotification);
+    scaleBox.setSelectedId (model.scaleIndex (s) + 1, dontSendNotification);
+    scaleBox.setEnabled (grid == ixi::PitchGrid::Scale);
     guidesBtn.setButtonText (model.guidesVisible ? "Hide Guides (G)" : "Show Guides (G)");
     guidesBtn.setStyle (model.guidesVisible ? Btn::normal() : Btn::active());
     marksRow.seg.setState (model.grainMarks);
-    syncBox();
 }
 
 void InspectorContent::syncRegionLabels()
@@ -439,45 +439,6 @@ void InspectorContent::syncRegionLabels()
     regionIn.setText ("In " + String (c0 * d, 2) + "s (" + pct (c0) + ")");
     regionLen.setText ("Len: " + String ((c1 - c0) * d, 2) + "s (" + pct (c1 - c0) + ")");
     regionOut.setText ("Out " + String (c1 * d, 2) + "s (" + pct (c1) + ")");
-}
-
-void InspectorContent::syncBox()
-{
-    const int n = (int) model.selected.size();
-    String key;
-    key << n << "|" << model.activeSpace;
-    if (n == 1)
-    {
-        const int k = *model.selected.begin(), s = keySpace (k), b = keyBox (k);
-        key << "|" << k << model.axisText (s, b, false) << model.axisText (s, b, true);
-    }
-    if (key == shownBox) return;
-    shownBox = key;
-    for (int b = 0; b < NUM_BOXES; ++b) legend[(size_t) b]->setSelected (model.selected.count (boxKey (model.activeSpace, b)) > 0);
-    if (n == 1)
-    {
-        const int k = *model.selected.begin(), s = keySpace (k), b = keyBox (k);
-        boxBadge.set (String (kSpaceNames[s]) + " " + String ((b + 1) % 10), Badge::Tone::info);
-        swatchColour = boxColour (b);
-        boxName.setText (String (kBoxes[b].name) + u8 (" \xc2\xb7 space ") + kSpaceNames[s]);
-        const auto x = model.axisText (s, b, false), y = model.axisText (s, b, true);
-        xLine.setText ("X  " + (x.isNotEmpty() ? x : String ("-")));
-        yLine.setText ("Y  " + (y.isNotEmpty() ? y : String ("-")));
-    }
-    else
-    {
-        boxBadge.set (n == 0 ? String ("NONE") : String (n) + " SELECTED", n == 0 ? Badge::Tone::neutral : Badge::Tone::info);
-        swatchColour = Colours::transparentBlack;
-        boxName.setText (n == 0 ? String ("Click a box") : String (n) + " boxes selected");
-        xLine.setText (n == 0 ? String ("or a colour below (keys 1...9, 0)") : String ("they move together"));
-        yLine.setText ({});
-    }
-    if (! cards.empty())
-    {
-        const int bw = boxBadge.getIdealWidth();
-        boxBadge.setBounds (boxBadge.getRight() - bw, boxBadge.getY(), bw, boxBadge.getHeight());
-    }
-    repaint (swatch.expanded (2));
 }
 
 void InspectorContent::syncRecorder()
@@ -499,7 +460,6 @@ void InspectorContent::tick()
     float l = 0, r = 0;
     model.recorder.takePeaks (l, r);
     recMeter.update (l, r, model.recorder.sourceIsStereo (model.recSource()), model.recThresholdDb(), 1.0 / 15.0);
-    syncBox();   // the boxes are host parameters: automation moves them
 
     if (now - lastRecTick >= 250)
     {
@@ -529,9 +489,11 @@ void InspectorContent::tick()
         const int bw = recBadge.getIdealWidth();
         if (recBadge.getWidth() != bw && ! cards.empty())
             recBadge.setBounds (recBadge.getRight() - bw, recBadge.getY(), bw, recBadge.getHeight());
-        // On / Off and the region can change from the host (automation): keep the card in step
+        // On / Off, the grid and the region can change from the host (automation): keep the card in step
         const int s = model.activeSpace;
-        if (onRow.seg.getState() != model.isSpaceOn (s)) syncFromModel();
+        if (onRow.seg.getState() != model.isSpaceOn (s) || gridBox.getSelectedId() != (int) model.pitchGrid (s) + 1
+            || scaleBox.getSelectedId() != model.scaleIndex (s) + 1)
+            syncFromModel();
         syncRegionLabels();
         region.repaint();
     }
@@ -541,24 +503,6 @@ void InspectorContent::paint (Graphics& g)
 {
     for (auto& c : cards) paintCard (g, c);
     for (auto& [ci, y] : separators) if (ci < (int) cards.size()) paintSeparator (g, cards[(size_t) ci], y);
-    if (! swatch.isEmpty())
-    {
-        const auto r = swatch.toFloat();
-        if (swatchColour.isTransparent())
-        {
-            g.setColour (slate300);
-            g.drawRect (r, 1.0f);
-        }
-        else
-        {
-            g.setColour (Colours::white);
-            g.fillRect (r);
-            g.setColour (swatchColour);
-            g.fillRect (r);
-            g.setColour (swatchColour.withAlpha (1.0f).darker (0.5f).withAlpha (std::max (0.6f, swatchColour.getFloatAlpha())));
-            g.drawRect (r, 1.0f);
-        }
-    }
 }
 
 void InspectorContent::resized()
@@ -622,29 +566,18 @@ void InspectorContent::resized()
     regionIn.setBounds (ix, y, iw / 3, 12);
     regionLen.setBounds (ix + iw / 3, y, iw - 2 * (iw / 3), 12);
     regionOut.setBounds (ix + iw - iw / 3, y, iw / 3, 12);
-    y += 12 + cardPad;
-    cards.push_back ({ x0, top, cw, y - top });
-    y += cardGap;
-
-    // ---- BOX
-    top = y;
-    y += cardPad;
-    head (boxHead, &boxBadge);
-    swatch = { ix, y + 3, 12, 12 };
-    boxName.setBounds (ix + 18, y, iw - 18, 18);
-    y += 19;
-    xLine.setBounds (ix, y, iw, 15);
-    y += 15;
-    yLine.setBounds (ix, y, iw, 15);
-    y += 15;
+    y += 12;
     sep();
     {
-        const int colW = (iw - 6) / 2, itemH = 18;
-        for (int b = 0; b < NUM_BOXES; ++b)
-            legend[(size_t) b]->setBounds (ix + (b % 2) * (colW + 6), y + (b / 2) * itemH, colW, itemH);
-        y += (NUM_BOXES / 2) * itemH;
+        // Grid row as the other apps: label, grid menu (92 px), scale menu (the rest)
+        auto r = Rectangle<int> (ix, y, iw, 22);
+        gridLbl.setBounds (r.removeFromLeft (gridLbl.getIdealWidth()));
+        r.removeFromLeft (6);
+        gridBox.setBounds (r.removeFromLeft (92));
+        r.removeFromLeft (6);
+        scaleBox.setBounds (r);
+        y += 22 + cardPad;
     }
-    y += cardPad;
     cards.push_back ({ x0, top, cw, y - top });
     y += cardGap;
 
@@ -678,9 +611,10 @@ void InspectorContent::resized()
     sep();
     {
         const int half = (iw - 6) / 2;
+        // Background: one swatch per space (decision 24), the space's letter in it
         bgLbl.setBounds (ix, y, 66, btnH);
-        bgBtn.setBounds (ix + 68, y + 2, 26, btnH - 4);
-        bgHex.setBounds (ix + 98, y, half - 98, btnH);
+        bgBtn[0].setBounds (ix + 68, y + 2, 26, btnH - 4);
+        bgBtn[1].setBounds (ix + 98, y + 2, 26, btnH - 4);
         guidesBtn.setBounds (ix + iw - half, y, half, btnH);
         y += btnH;
     }
@@ -691,8 +625,6 @@ void InspectorContent::resized()
     cards.push_back ({ x0, top, cw, y - top });
     y += cardGap;
     contentHeight = y;
-    shownBox = {};
-    syncBox();
     tick();
     repaint();
 }

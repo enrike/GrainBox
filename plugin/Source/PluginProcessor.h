@@ -75,6 +75,8 @@ private:
         std::atomic<float>* clipStart = nullptr;
         std::atomic<float>* clipEnd = nullptr;
         std::atomic<float>* on = nullptr;
+        std::atomic<float>* pitchGrid = nullptr;
+        std::atomic<float>* scale = nullptr;
     };
     std::array<SpacePtrs, grainbox::NUM_SPACES> pSpace {};
     juce::AudioProcessLoadMeasurer loadMeasurer;

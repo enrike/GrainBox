@@ -70,9 +70,9 @@ String FieldComponent::boxText (int key) const
     return t;
 }
 
-Colour FieldComponent::ink() const
+Colour FieldComponent::ink (int space) const
 {
-    return model.background.getPerceivedBrightness() < 0.5f ? Colours::white : slate700;
+    return model.background[(size_t) space].getPerceivedBrightness() < 0.5f ? Colours::white : slate700;
 }
 
 // ---------------------------------------------------------------- timer and grain marks
@@ -99,20 +99,24 @@ void FieldComponent::timerCallback()
 void FieldComponent::paintGuides (Graphics& g)
 {
     String key;
-    key << getWidth() << "x" << getHeight() << "|" << model.background.toString() << "|" << (int) model.guidesVisible
-        << "|" << model.activeSpace << "|" << (int) model.isLoading();
+    key << getWidth() << "x" << getHeight() << "|" << (int) model.guidesVisible << "|" << model.activeSpace << "|" << (int) model.isLoading();
     for (int s = 0; s < NUM_SPACES; ++s)
     {
         const auto [cs, ce] = model.region (s);
-        key << "|" << model.spaceSampleId[(size_t) s] << ":" << model.spaceSampleName (s) << ":" << cs << ":" << ce << ":" << (int) model.isSpaceOn (s);
+        key << "|" << model.spaceSampleId[(size_t) s] << ":" << model.spaceSampleName (s) << ":" << cs << ":" << ce << ":" << (int) model.isSpaceOn (s)
+            << ":" << model.background[(size_t) s].toString() << ":" << (int) model.pitchGrid (s) << ":" << model.scaleIndex (s);
     }
     if (! guides.isValid() || key != guidesKey)
     {
         guidesKey = key;
         guides = Image (Image::RGB, std::max (1, getWidth()), std::max (1, getHeight()), false);
         Graphics gg (guides);
-        gg.fillAll (model.background);
-        for (int s = 0; s < NUM_SPACES; ++s) paintHalfGuides (gg, s);
+        for (int s = 0; s < NUM_SPACES; ++s)
+        {
+            gg.setColour (model.background[(size_t) s]);
+            gg.fillRect (halfBounds (s));
+            paintHalfGuides (gg, s);
+        }
         gg.setColour (SEPARATOR);
         gg.fillRect (halfBounds (0).getRight(), 0.0f, 1.0f, (float) getHeight());
     }
@@ -124,7 +128,8 @@ void FieldComponent::paintHalfGuides (Graphics& g, int s)
     const auto half = halfBounds (s);
     const auto inner = half.reduced (BOX_PX * 0.5f, 0);
     const auto* item = model.spaceSample (s);
-    const Colour col = ink();
+    const Colour col = ink (s);
+    const Colour bg = model.background[(size_t) s];
     if (model.guidesVisible)
     {
         // the waveform of the region, under the Blue box's range (left = start of the region, right = its end)
@@ -133,7 +138,7 @@ void FieldComponent::paintHalfGuides (Graphics& g, int s)
             const auto [cs, ce] = model.region (s);
             const int n = (int) item->peaks.size();
             const float cy = half.getCentreY(), hh = half.getHeight() * 0.42f;
-            g.setColour (model.background.getPerceivedBrightness() < 0.5f ? Colours::white.withAlpha (0.14f) : slate200);
+            g.setColour (bg.getPerceivedBrightness() < 0.5f ? Colours::white.withAlpha (0.14f) : bg.interpolatedWith (slate900, 0.09f));
             const int x0 = (int) std::floor (inner.getX()), x1 = (int) std::ceil (inner.getRight());
             for (int x = x0; x < x1; ++x)
             {
@@ -146,6 +151,7 @@ void FieldComponent::paintHalfGuides (Graphics& g, int s)
                 g.fillRect ((float) x, cy - h, 1.0f, 2.0f * h);
             }
         }
+        paintGrid (g, s);   // over the faint waveform
         // "A · name" at the top left; the active space's letter in blue
         g.setFont (sans (12.0f));
         const String letter = kSpaceNames[s];
@@ -182,6 +188,55 @@ void FieldComponent::paintHalfGuides (Graphics& g, int s)
     }
 }
 
+void FieldComponent::paintGrid (Graphics& g, int s)
+{
+    // the pitch grid of the space on the Red box's rate axis (decision 23; drawn as Lauki's): Cents = a dashed line
+    // on every semitone, Scale / Harmonic = solid lines where the Red box lands and the grains sound; the root and
+    // its octaves (h1, h2, h4...) stronger. Mirrored below the middle (backwards), labels on the left (st) or right (h).
+    const auto grid = model.pitchGrid (s);
+    if (grid == ixi::PitchGrid::Off) return;
+    const auto half = halfBounds (s);
+    const bool dark = model.background[(size_t) s].getPerceivedBrightness() < 0.5f;
+    const Colour lineCol = dark ? Colours::white : Colour (0xff475569), dashCol = dark ? Colours::white : Colour (0xff94a3b8);
+    const float dashes[] = { 3.0f, 3.0f };
+    float lastY[2] = { 1e9f, -1e9f };            // last line drawn above / below the middle (lines closer than 3 px are left out)
+    float lastLabel[2] = { 1e9f, -1e9f };
+    int k = 0;
+    g.setFont (mono (9.0f));
+    forEachGridRate (grid, model.scaleIndex (s), [&] (double rate, bool strong)
+    {
+        ++k;
+        for (int side = 0; side < 2; ++side)
+        {
+            const float y = std::round (toPx (s, { 0.0f, unmapParam (Rate, (float) (side == 0 ? rate : -rate)) }).y);
+            const float gap = std::abs (y - lastY[side]);
+            if (gap < 3.0f && ! strong) continue;
+            lastY[side] = y;
+            if (grid == ixi::PitchGrid::Cents)
+            {
+                g.setColour (dashCol.withAlpha (strong ? 0.55f : 0.30f));
+                g.drawDashedLine (Line<float> (half.getX(), y + 0.5f, half.getRight(), y + 0.5f), dashes, 2, 1.0f);
+            }
+            else
+            {
+                g.setColour (lineCol.withAlpha (strong ? (dark ? 0.45f : 0.70f) : (dark ? 0.22f : 0.38f)));
+                g.fillRect (half.getX(), y, half.getWidth(), 1.0f);
+            }
+            if (! strong || y < half.getY() + 30 || y > half.getBottom() - 8 || std::abs (y - lastLabel[side]) < 12) continue;
+            lastLabel[side] = y;
+            g.setColour (dark ? Colours::white.withAlpha (0.7f) : muted);
+            if (grid == ixi::PitchGrid::Harmonic)
+                g.drawText ("h" + String (k), Rectangle<float> (half.getRight() - 48, y - 12, 40, 11), Justification::bottomRight);
+            else
+            {
+                const int st = (int) std::lround (semitonesOfRate (rate));
+                g.drawText ((st > 0 ? "+" : "") + String (st) + (st == 0 ? " st" : ""), Rectangle<float> (half.getX() + 6, y - 12, 48, 11),
+                            Justification::bottomLeft);
+            }
+        }
+    });
+}
+
 void FieldComponent::paintMarks (Graphics& g)
 {
     if (! model.grainMarks || marks.empty()) return;
@@ -203,7 +258,7 @@ void FieldComponent::paintMarks (Graphics& g)
 void FieldComponent::paintConnections (Graphics& g, int s)
 {
     const float dashes[] = { 2.0f, 3.0f };
-    g.setColour (ink().withAlpha (0.45f));
+    g.setColour (ink (s).withAlpha (0.45f));
     for (const auto& c : kConnections)
     {
         Path line, dotted;
@@ -346,7 +401,8 @@ std::vector<std::pair<int, Point<float>>> FieldComponent::draggedPositions (Poin
     {
         const auto r = halfBounds (keySpace (key)).reduced (BOX_PX * 0.5f);
         const float dx = delta.x / std::max (1.0f, r.getWidth()), dy = -delta.y / std::max (1.0f, r.getHeight());
-        pos.push_back ({ key, { jlimit (0.0f, 1.0f, from.x + dx), jlimit (0.0f, 1.0f, from.y + dy) } });
+        const float y = model.snapBoxY (keySpace (key), keyBox (key), jlimit (0.0f, 1.0f, from.y + dy), r.getHeight());   // pitch grid
+        pos.push_back ({ key, { jlimit (0.0f, 1.0f, from.x + dx), y } });
     }
     return pos;
 }

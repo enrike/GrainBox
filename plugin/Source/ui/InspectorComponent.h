@@ -1,4 +1,4 @@
-// GrainBox — right panel in cards: SPACE, BOX, SAMPLING, SETTINGS & SESSIONS (docs/DESIGN.md §5).
+// GrainBox — right panel in cards: SPACE, SAMPLING, SETTINGS & SESSIONS (docs/DESIGN.md §5).
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
@@ -80,22 +80,6 @@ private:
     float xOf (float db) const;
 };
 
-/** One entry of the BOX card's legend: swatch + key + name; a click selects that box in the active space. */
-class LegendItem : public juce::Component, public juce::SettableTooltipClient
-{
-public:
-    explicit LegendItem (int boxIndex);
-    void paint (juce::Graphics&) override;
-    void mouseUp (const juce::MouseEvent& e) override { if (onClick && contains (e.getPosition())) onClick(); }
-    void mouseEnter (const juce::MouseEvent&) override { repaint(); }
-    void mouseExit (const juce::MouseEvent&) override { repaint(); }
-    void setSelected (bool s) { if (s != selected) { selected = s; repaint(); } }
-    std::function<void()> onClick;
-private:
-    int box;
-    bool selected = false;
-};
-
 class InspectorContent : public juce::Component, private Model::Listener
 {
 public:
@@ -114,12 +98,11 @@ public:
     juce::ComboBox sampleBox;
     ChoiceToggle spaceSeg { { "A", "B" }, ixi::ui::slate800 };
     RegionComponent region;
-    std::vector<std::unique_ptr<LegendItem>> legend;
+    juce::ComboBox gridBox, scaleBox;
+    ixi::ui::StyledButton bgBtn[NUM_SPACES];
     ixi::ui::SegmentedToggle& onToggle() { return onRow.seg; }
-    juce::String boxSummary() const { return boxName.getText() + " | " + xLine.getText() + " | " + yLine.getText(); }
 
 private:
-    void boxesChanged() override { syncBox(); }
     void selectionChanged() override { syncFromModel(); }
     void spacesChanged() override { syncFromModel(); }
     void libraryChanged() override { rebuildSampleList(); syncFromModel(); }
@@ -130,7 +113,7 @@ private:
     void rebuildSampleList();
     void rebuildSessions();
     void syncRecorder();
-    void syncBox();
+    void openColourPicker (int space);
     void syncRegionLabels();
 
     Model& model;
@@ -154,18 +137,10 @@ private:
     Txt sampleLbl;
     Btn loadBtn { "Load Sample(s)", Btn::dark(), 11.0f };
     ixi::ui::ConfirmButton deleteSampleBtn { "delete", Btn::danger(), 10.0f }, deleteAllBtn { "delete all", Btn::danger(), 10.0f };
-    Txt regionLbl;
+    Txt regionLbl, gridLbl;
     Txt regionIn { ixi::ui::mono (9.0f), ixi::ui::slate700 },
         regionLen { ixi::ui::mono (9.0f), juce::Colour (0xff1d4ed8), juce::Justification::centred },
         regionOut { ixi::ui::mono (9.0f), ixi::ui::slate700, juce::Justification::centredRight };
-
-    // BOX
-    ixi::ui::Heading boxHead { "Box" };
-    ixi::ui::Badge boxBadge;
-    Txt boxName { ixi::ui::sans (11.0f), ixi::ui::slate700 };
-    Txt xLine { ixi::ui::mono (10.0f), ixi::ui::slate700 }, yLine { ixi::ui::mono (10.0f), ixi::ui::slate700 };
-    juce::Rectangle<int> swatch;
-    juce::Colour swatchColour = juce::Colours::transparentBlack;
 
     // SAMPLING
     ixi::ui::Heading samplingHead { "Sampling" };
@@ -180,14 +155,13 @@ private:
 
     // SETTINGS & SESSIONS
     ixi::ui::Heading settingsHead { "Settings & Sessions" };
-    Txt bgLbl, bgHex { ixi::ui::mono (9.0f), ixi::ui::slate400 };
-    Btn bgBtn { {}, Btn::normal(), 10.0f }, guidesBtn { "Hide Guides (G)", Btn::normal(), 11.0f };
+    Txt bgLbl;
+    Btn guidesBtn { "Hide Guides (G)", Btn::normal(), 11.0f };
     ToggleRow marksRow { juce::Colour (0xff2563eb) };
 
     std::vector<juce::Rectangle<int>> cards;
     std::vector<std::pair<int, int>> separators;   // card index, y
     int contentHeight = 900;
-    juce::String shownBox;
 };
 
 class InspectorComponent : public juce::Component

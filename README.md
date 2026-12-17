@@ -5,7 +5,7 @@ each cutting its own sound into short grains and playing many of them at once th
 ten coloured boxes set how: where a box is (left / right and bottom / top) sets one or two values of the grains, so
 playing it is moving boxes while the texture changes.
 
-![GrainBox: the two grain spaces A and B with their boxes and waveforms on the left, the space, box, sampling and session panel on the right](docs/screenshot.png)
+![GrainBox: the two grain spaces A and B with their boxes and waveforms on the left, the space, sampling and session panel on the right](docs/screenshot.png)
 
 It is a new version of an ixi audio classic. grainBox was first made by ixi software in 2004 with SuperCollider 3;
 this is a native rewrite of its two spaces and its sound process in C++ with [JUCE](https://juce.com), with the user
@@ -23,13 +23,15 @@ standalone app and as a VST3 / LV2 / AU plugin inside a DAW, on Windows, macOS a
   Yellow: pan spread | amplitude. Green: reverb send. Violet and Teal: the reverb's comb and allpass delays and
   decays. The pale boxes vary the duration, the rate and the position at random (width | how often). Click
   selects, drag moves (the selected boxes move together), keys 1…9, 0 select a box of the active space.
+- **Pitch grid** (one per space): the Red box can stick to the cent marks, the notes of a scale or a harmonic series;
+  with Scale and Harmonic every grain plays on the grid (root = the sample's own pitch).
 - **Grain marks**: every grain draws a thin line on the waveform where it reads the sound.
 - **Play / Stop** (Space) in the top bar: GrainBox starts stopped.
-- **Sessions** store both spaces (boxes, sounds, regions, On / Off), the settings and the list of samples; you can
+- **Sessions** store both spaces (boxes, sounds, regions, On / Off, grid, colour), the settings and the list of samples; you can
   switch between them while playing.
 - **Sampling** records an audio input, GrainBox's own output or both into a new sample (up to 1 minute), which is
   added to the library and given to the active space. **Start at** waits for the sound before recording.
-- **Rec WAV** records what you hear to a WAV file. In a DAW every box axis, the regions, On / Off, Play and the
+- **Rec WAV** records what you hear to a WAV file. In a DAW every box axis, the regions, On / Off, the grids, Play and the
   master volume are automatable parameters: automating a parameter moves its box.
 
 Press **Help** in the app for the full description of every control and the shortcuts.
@@ -117,12 +119,13 @@ the first time (see Install).
 | File | Contents |
 |------|----------|
 | `plugin/Source/dsp/GrainEngine.*` | Audio engine (audio thread, no JUCE): two grain spaces, TGrains-style grains (sin² envelope, cubic interpolation, wrap in the region), random modulation, the original's comb + allpass reverb per space, fades |
+| `plugin/Source/dsp/RateGrid.h` | The ixi pitch grid (`ixi/snippets/PitchGrid.h`) on the Red box's rate axis |
 | `plugin/Source/Model.*` | State and logic on the message thread: boxes (= host parameters), selection, active space, sample library, regions, sessions, sampling |
 | `plugin/Source/PluginProcessor.*` | Parameters, plugin state, Rec WAV, CPU load |
 | `plugin/Source/SampleRecorder.*` | SAMPLING recorder (into `Music/GrainBox/recordings/rec-NNN.wav`), same as the other ixi apps |
 | `plugin/Source/PluginEditor.*` | Layout, keyboard, file dialogs, drag and drop |
 | `plugin/Source/ui/FieldComponent.*` | The field: the two halves, waveforms, grain marks, boxes and their connections, selection, tooltips |
-| `plugin/Source/ui/InspectorComponent.*` | Right panel: SPACE (with the Region) / BOX (with the legend) / SAMPLING / SETTINGS & SESSIONS |
+| `plugin/Source/ui/InspectorComponent.*` | Right panel: SPACE (with the Region and the Grid) / SAMPLING / SETTINGS & SESSIONS |
 | `plugin/Source/ui/TopBar.*`, `ui/HelpOverlay.*` | Top bar (Play / Stop, CPU and grains, meters, Vol, Rec WAV) and the help |
 | `plugin/Source/StandaloneApp.cpp` | Custom standalone app: Options only has the audio settings; JACK on Linux when a server runs |
 | `plugin/Source/ixi/` | Shared parts from [ixi-juce-guide](https://github.com/enrike/ixi-juce-guide) (look, sessions, toasts, standalone window) |

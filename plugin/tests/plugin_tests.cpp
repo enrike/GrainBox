@@ -161,7 +161,7 @@ struct Runner : private Timer
                 auto* p = m.parameter (paramId (0, Dur));
                 check (p != nullptr && p->getName (64) == "A Grain duration" && p->getCurrentValueAsText() == "0.111 s",
                        "host parameter \"A Grain duration\" shows 0.111 s (" + (p != nullptr ? p->getCurrentValueAsText() : String()) + ")");
-                check (proc->getParameters().size() == 2 * (kNumParams + 3) + 2, "parameters: 2 x (17 + region + On) + play + volume ("
+                check (proc->getParameters().size() == 2 * (kNumParams + 5) + 2, "parameters: 2 x (17 + region + On + grid + scale) + play + volume ("
                        + String (proc->getParameters().size()) + ")");
                 m.setPlaying (true);
                 const float rms = render (60, *proc);
@@ -190,8 +190,8 @@ struct Runner : private Timer
                 field.repaint();
                 snapshot ("editor.png");
                 snapshot ("editor@2x.png", 2.0f);
-                check (insp.boxSummary().contains ("Orange") && insp.boxSummary().contains ("Grain duration  0.111 s"),
-                       "BOX card: " + insp.boxSummary());
+                check (m.background[0] != m.background[1], "the two halves have different default colours");
+                check (insp.gridBox.getSelectedId() == 1 && ! insp.scaleBox.isEnabled(), "pitch grid Off by default, scale menu disabled");
                 step = 2; return;
             }
             case 2:
@@ -295,10 +295,44 @@ struct Runner : private Timer
                        "tooltip: " + field.getTooltip());
                 field.mouseMove (mouseAt (field, field.boxCentre (boxKey (0, 2))));
                 check (field.getTooltip().contains ("Rate") && ! field.getTooltip().contains ("Position"), "unused axis left out: " + field.getTooltip());
-                // the legend selects a box of the active space
-                m.setActiveSpace (1);
-                insp.legend[6]->onClick();
-                check (m.selected == std::set<int> { boxKey (1, 6) }, "legend: Yellow of B");
+                // ---- pitch grid of a space (decision 23): the Red box of A snaps, B stays free
+                m.setActiveSpace (0);
+                insp.gridBox.setSelectedId ((int) ixi::PitchGrid::Scale + 1, sendNotificationSync);
+                insp.scaleBox.setSelectedId (1, sendNotificationSync);   // Chromatic
+                check (m.pitchGrid (0) == ixi::PitchGrid::Scale && m.scaleIndex (0) == 0 && m.pitchGrid (1) == ixi::PitchGrid::Off
+                       && insp.scaleBox.isEnabled(), "Grid menu: A on Scale (chromatic), B Off");
+                {
+                    const auto red = field.boxCentre (boxKey (0, 2));
+                    const auto pxPerRate = (field.halfBounds (0).getHeight() - FieldComponent::BOX_PX) / 4.0f;
+                    field.mouseDown (mouseAt (field, red));
+                    field.mouseDrag (mouseAt (field, red.translated (0, -0.06f * pxPerRate)));   // rate 1 -> 1.06
+                    field.mouseUp (mouseAt (field, red.translated (0, -0.06f * pxPerRate)));
+                    check (near (m.spaceParam (0, Rate), std::exp2 (1.0f / 12.0f), 1e-4f), "dragged Red A lands on a semitone: "
+                           + String (m.spaceParam (0, Rate), 4));
+                    m.selectOnly (boxKey (0, 2));
+                    editor->keyPressed (KeyPress (KeyPress::upKey));
+                    check (near (m.spaceParam (0, Rate), std::exp2 (2.0f / 12.0f), 1e-4f), "arrow up: the next semitone");
+                    m.setScale (0, ixi::kDefaultScale);
+                    field.invalidateGuides();
+                    snapshot ("editor_scale.png");
+                    m.setPitchGrid (0, ixi::PitchGrid::Harmonic);
+                    editor->keyPressed (KeyPress (KeyPress::downKey));
+                    check (near (m.spaceParam (0, Rate), 1.0f, 1e-4f), "Harmonic, arrow down: the next k / 8 (1)");
+                    const auto redB = field.boxCentre (boxKey (1, 2));
+                    field.mouseDown (mouseAt (field, redB));
+                    field.mouseDrag (mouseAt (field, redB.translated (0, -0.06f * pxPerRate)));
+                    field.mouseUp (mouseAt (field, redB.translated (0, -0.06f * pxPerRate)));
+                    check (near (m.spaceParam (1, Rate), 1.06f, 0.01f), "Red B moves freely (B's grid is Off): " + String (m.spaceParam (1, Rate), 4));
+                    m.setActiveSpace (1);
+                    check (insp.gridBox.getSelectedId() == 1, "the Grid menu shows the active space's grid (B: Off)");
+                    m.setActiveSpace (0);
+                    field.invalidateGuides();
+                    snapshot ("editor_grid.png");
+                    m.setPitchGrid (0, ixi::PitchGrid::Off);
+                    m.setParam (paramId (0, Rate), 1.0f);
+                    m.setParam (paramId (1, Rate), 1.0f);
+                    m.clearSelection();
+                }
                 ++step; return;
             }
             case 4:
@@ -310,8 +344,6 @@ struct Runner : private Timer
                 p->endChangeGesture();
                 check (near (m.boxPos (1, 6).y, 0.25f, 1e-6f) && near (m.spaceParam (1, Amp), 0.225f, 1e-4f),
                        "automation of B Amplitude moves the Yellow box");
-                insp.tick();
-                check (insp.boxSummary().contains ("0.225"), "the BOX card follows: " + insp.boxSummary());
                 // the space card follows the active space
                 m.setActiveSpace (0);
                 check (insp.spaceSeg.getSelected() == 0 && insp.sampleBox.getText() == "amiu", "SPACE card shows A: amiu");
@@ -332,8 +364,10 @@ struct Runner : private Timer
                 m.selectOnly (boxKey (0, 4));
                 m.moveBoxes ({ { boxKey (0, 4), { 0.9f, 0.6f } }, { boxKey (1, 2), { 0.15f, 0.3f } } });   // Blue A; Red B (x unused)
                 m.setSpaceOn (1, false);
-                m.background = Colour (0xff223344);
+                m.background[1] = Colour (0xff223344);
                 m.grainMarks = false;
+                m.setPitchGrid (1, ixi::PitchGrid::Scale);
+                m.setScale (1, 1);
                 m.setParam ("masterVolume", -6.0f);
                 render (10, *proc);
                 savedSession = m.toSessionJson();
@@ -351,8 +385,19 @@ struct Runner : private Timer
                 check (near (m.boxPos (1, 2).x, 0.15f, 1e-3f), "unused axis restored (Red B x)");
                 check (! m.isSpaceOn (1) && near (m.region (1).first, 0.2f, 1e-3f), "B off and its region restored");
                 check (m.spaceSample (0)->name == "amiu" && m.spaceSample (1)->name == "hole", "each space its sound");
-                check (m.background == Colour (0xff223344) && ! m.grainMarks && near (m.param ("masterVolume"), -6.0f, 0.05f),
-                       "settings restored (background, grain marks, master volume)");
+                check (m.background[1] == Colour (0xff223344) && m.background[0] == DEFAULT_BACKGROUND[0] && ! m.grainMarks
+                       && near (m.param ("masterVolume"), -6.0f, 0.05f), "settings restored (background of B, grain marks, master volume)");
+                check (m.pitchGrid (1) == ixi::PitchGrid::Scale && m.scaleIndex (1) == 1 && m.pitchGrid (0) == ixi::PitchGrid::Off,
+                       "pitch grid restored per space (B: Scale, Major)");
+                {
+                    // a v0.1.0 session: one top-level background for both halves
+                    auto old = JSON::parse (JSON::toString (savedSession));
+                    old.getDynamicObject()->setProperty ("backgroundColor", "#102030");
+                    for (auto& sp : *old["spaces"].getArray()) sp.getDynamicObject()->removeProperty ("backgroundColor");
+                    m.applySessionJson (old, {});
+                    check (m.background[0] == Colour (0xff102030) && m.background[1] == Colour (0xff102030), "v0.1.0 session: its colour on both halves");
+                    m.applySessionJson (savedSession, {});
+                }
                 // another app's session is refused
                 auto* other = new DynamicObject();
                 other->setProperty ("app", "SpinDrum");
@@ -402,7 +447,8 @@ struct Runner : private Timer
                         boxes &= m.boxPos (s, b).getDistanceFrom (m2.boxPos (s, b)) < 1e-4f;
                 check (boxes, "state: every box at its place (also the unused axes)");
                 check (m2.isPlaying() && m2.isSpaceOn (1), "state: play, B on");
-                check (m2.background == Colour (0xff223344), "state: background");
+                check (m2.background[1] == Colour (0xff223344) && m2.background[0] == DEFAULT_BACKGROUND[0], "state: the backgrounds");
+                check (m2.pitchGrid (1) == ixi::PitchGrid::Scale && m2.scaleIndex (1) == 1, "state: B's pitch grid");
                 check (m2.activeSpace == 1, "state: the active space");
                 check (m2.store.sessions.count ("grainbox-test.json") == 1, "state: the session menu");
                 check (m2.spaceSample (0) != nullptr && m2.spaceSample (0)->name == "amiu"
@@ -461,13 +507,13 @@ struct Runner : private Timer
                 check ((float) need <= (820.0f - 44.0f) * 0.97f, "the panel fits without scrolling at 1280x820 (" + String (need) + " px)");
                 // ---- a dark background
                 m.grainMarks = true;
-                m.background = Colour (0xff202020);
+                m.background = { Colour (0xff202020), Colour (0xff2a2f38) };
                 m.notifySettings();
                 render (20, *proc);
                 field.tickMarks();
                 field.repaint();
                 snapshot ("editor_dark.png");
-                m.background = DEFAULT_BACKGROUND;
+                m.background = { DEFAULT_BACKGROUND[0], DEFAULT_BACKGROUND[1] };
                 m.notifySettings();
                 m.deleteAllSamples();
                 render (4, *proc);

@@ -59,7 +59,8 @@ private:
     void paintBox (juce::Graphics&, int key);
     void paintDragLabel (juce::Graphics&);
     void endDrag();
-    juce::Colour ink() const;     // text and lines: dark on light backgrounds, white on dark ones
+    void paintGrid (juce::Graphics&, int space);
+    juce::Colour ink (int space) const;     // text and lines: dark on light backgrounds, white on dark ones
 
     Model& model;
     juce::Image guides;

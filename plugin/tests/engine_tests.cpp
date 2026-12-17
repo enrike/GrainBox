@@ -232,6 +232,51 @@ int main (int argc, char** argv)
         check (forward (1.0f) && ! forward (-1.0f), "negative rate reads backwards");
     }
 
+    // ---------------------------------------------------------------- pitch grid on the rate axis (decision 23)
+    {
+        using ixi::PitchGrid;
+        const double semi = std::exp2 (1.0 / 12.0);
+        check (std::abs (quantiseRate (PitchGrid::Scale, 0, 1.02) - 1.0) < 1e-9
+               && std::abs (quantiseRate (PitchGrid::Scale, 0, -1.02) + 1.0) < 1e-9, "Scale (chromatic): 1.02 (+0.34 st) -> 1, -1.02 -> -1 (sign kept)");
+        check (std::abs (quantiseRate (PitchGrid::Scale, 0, 1.04) - semi) < 1e-9, "Scale (chromatic): 1.04 (+0.68 st) -> one semitone up");
+        check (std::abs (quantiseRate (PitchGrid::Scale, ixi::kDefaultScale, 1.10) - std::exp2 (3.0 / 12.0)) < 1e-9,
+               "Scale (minor pentatonic): 1.10 (+1.65 st) -> +3 st, the nearest note of the scale");
+        check (quantiseRate (PitchGrid::Scale, 0, 0.0) == 0.0 && quantiseRate (PitchGrid::Harmonic, 0, 0.0) == 0.0, "rate 0 stays silent");
+        check (std::abs (quantiseRate (PitchGrid::Harmonic, 0, 0.70) - 0.75) < 1e-9 && std::abs (quantiseRate (PitchGrid::Harmonic, 0, 1.97) - 2.0) < 1e-9,
+               "Harmonic: the rates k / 8, nearest in semitones (0.70 -> 6/8, 1.97 -> 16/8)");
+        check (quantiseRate (PitchGrid::Off, 0, 1.03) == 1.03 && quantiseRate (PitchGrid::Cents, 0, 1.03) == 1.03,
+               "Off / Cents leave the sounding rate");
+        check (snapRate (PitchGrid::Scale, 0, 0.05, 10) == 0.0 && snapRate (PitchGrid::Cents, 0, -0.05, 10) == 0.0,
+               "a dragged Red box near the middle lands on 0");
+        check (std::abs (snapRate (PitchGrid::Cents, 0, 1.0, 50) - 1.0) < 1e-9
+               && std::abs (snapRate (PitchGrid::Cents, 0, std::exp2 (0.3 / 12.0), 50) - std::exp2 (0.5 / 12.0)) < 1e-9,
+               "Cents: snaps to the cent step (30 ct -> 50 ct)");
+        check (std::abs (nextGridRate (PitchGrid::Scale, 0, 1.0, 1) - semi) < 1e-9 && std::abs (nextGridRate (PitchGrid::Scale, 0, 1.0, -1) - 1.0 / semi) < 1e-9
+               && nextGridRate (PitchGrid::Scale, 0, std::exp2 (-36.0 / 12.0), -1) == 0.0 && nextGridRate (PitchGrid::Scale, 0, 2.0, 1) == 2.0,
+               "next grid rate: semitone steps, then 0 below the lowest, none above 2");
+        int lines = 0;
+        forEachGridRate (PitchGrid::Harmonic, 0, [&] (double, bool) { ++lines; });
+        check (lines == 16, "Harmonic grid: h1 ... h16 (" + std::to_string (lines) + ")");
+
+        // the engine plays the quantised rate: Red at 1.04 with Scale (chromatic) sounds one semitone up
+        auto playedHz = [&] (int grid)
+        {
+            Rig rig;
+            rig.give (0, makeSample (22050, 44100, sine441));
+            auto p = baseParams();
+            p.space[0].v[Dur] = 0.4f;
+            p.space[0].v[Rate] = 1.02f;
+            p.space[0].pitchGrid = grid;
+            p.space[0].scale = 0;
+            rig.render (p, 0.5, L, R);
+            const int a = (int) (0.1 * SR), b = (int) (0.3 * SR);
+            return zeroCrossings (L, a, b) / 2.0 / 0.2;
+        };
+        const double off = playedHz ((int) PitchGrid::Off), scale = playedHz ((int) PitchGrid::Scale);
+        check (std::abs (off - 441.0 * 1.02) < 5.0 && std::abs (scale - 441.0) < 5.0,
+               "grid Scale: rate 1.02 plays at 1 (" + f2 (off) + " Hz off, " + f2 (scale) + " Hz on the grid)");
+    }
+
     // ---------------------------------------------------------------- region
     {
         Rig rig;

@@ -24,6 +24,8 @@ String paramId (int space, int param) { return String (space == 0 ? "a_" : "b_")
 String clipStartId (int space) { return space == 0 ? "a_clipStart" : "b_clipStart"; }
 String clipEndId (int space) { return space == 0 ? "a_clipEnd" : "b_clipEnd"; }
 String onId (int space) { return space == 0 ? "a_on" : "b_on"; }
+String pitchGridId (int space) { return space == 0 ? "a_pitchGrid" : "b_pitchGrid"; }
+String scaleId (int space) { return space == 0 ? "a_scale" : "b_scale"; }
 
 // the box and axis that set a parameter
 static std::pair<int, bool> axisOf (int param)
@@ -87,6 +89,13 @@ AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
         layout.add (std::make_unique<AudioParameterFloat> (ParameterID { clipEndId (s), 1 }, prefix + "Region end",
                                                            NormalisableRange<float> (0.0f, 1.0f), 1.0f, pct));
         layout.add (std::make_unique<AudioParameterBool> (ParameterID { onId (s), 1 }, prefix + "On", true));
+        // the pitch grid of the space (decision 23): same choices as the other apps' "pitchGrid" / "scale"
+        StringArray grids, scales;
+        for (auto* n : ixi::kPitchGridNames) grids.add (n);
+        for (const auto& sc : ixi::kScales) scales.add (sc.name);
+        layout.add (std::make_unique<AudioParameterChoice> (ParameterID { pitchGridId (s), 1 }, prefix + "Pitch grid", grids, 0));
+        layout.add (std::make_unique<AudioParameterChoice> (ParameterID { scaleId (s), 1 }, prefix + "Scale", scales,
+                                                            ixi::kDefaultScale));
     }
     layout.add (std::make_unique<AudioParameterBool> (ParameterID { "play", 1 }, "Play", false));
     layout.add (std::make_unique<AudioParameterFloat> (ParameterID { "masterVolume", 1 }, "Master volume",
@@ -239,13 +248,36 @@ void Model::nudgeSelected (float dx, float dy)
     std::vector<std::pair<int, Point<float>>> pos;
     for (int k : selected)
     {
-        const auto p = boxPos (keySpace (k), keyBox (k));
-        pos.push_back ({ k, { p.x + dx, p.y + dy } });
+        const int s = keySpace (k), b = keyBox (k);
+        const auto p = boxPos (s, b);
+        float y = p.y + dy;
+        // on a pitch grid the arrows step the Red box to the next grid rate up or down
+        if (kBoxes[b].yParam == Rate && std::abs (dy) > 0.0f && pitchGrid (s) != ixi::PitchGrid::Off)
+            y = unmapParam (Rate, (float) nextGridRate (pitchGrid (s), scaleIndex (s), spaceParam (s, Rate), dy > 0 ? 1 : -1));
+        pos.push_back ({ k, { p.x + dx, y } });
     }
     if (pos.empty()) return;
     beginBoxDrag (selected);
     moveBoxes (pos);
     endBoxDrag();
+}
+
+// ---------------------------------------------------------------- pitch grid (decision 23)
+ixi::PitchGrid Model::pitchGrid (int space) const { return ixi::pitchGridFromIndex ((int) std::lround (param (pitchGridId (space)))); }
+int Model::scaleIndex (int space) const { return ixi::clampScale ((int) std::lround (param (scaleId (space)))); }
+void Model::setPitchGrid (int space, ixi::PitchGrid g) { setParam (pitchGridId (space), (float) (int) g); notifySpaces(); }
+void Model::setScale (int space, int scale) { setParam (scaleId (space), (float) ixi::clampScale (scale)); notifySpaces(); }
+
+float Model::snapBoxY (int space, int box, float y, float heightPx) const
+{
+    const auto grid = pitchGrid (space);
+    if (kBoxes[box].yParam != Rate || grid == ixi::PitchGrid::Off) return y;
+    const double rate = mapParam (Rate, jlimit (0.0f, 1.0f, y));
+    // Cents: 10-cent steps where they are at least 2 px apart at this rate, otherwise 50 (as Lauki's ruler)
+    const double pxPerRate = heightPx / (double) (kParamSpecs[Rate].max - kParamSpecs[Rate].min);
+    const double px10 = std::abs (rate) * (std::exp2 (10.0 / 1200.0) - 1.0) * pxPerRate;
+    const double r = snapRate (grid, scaleIndex (space), rate, px10 >= 2.0 ? 10 : 50);
+    return jlimit (0.0f, 1.0f, unmapParam (Rate, (float) r));
 }
 
 void Model::resetBoxes()
@@ -703,11 +735,13 @@ var Model::toSessionJson() const
             boxes.add (var (bo.release()));
         }
         o->setProperty ("boxes", boxes);
+        o->setProperty ("backgroundColor", colourToHex (background[(size_t) s]));
+        o->setProperty ("pitchGrid", ixi::kPitchGridIds[(int) pitchGrid (s)]);
+        o->setProperty ("scale", ixi::kScales[scaleIndex (s)].id);
         spaces.add (var (o.release()));
     }
     root->setProperty ("spaces", spaces);
     root->setProperty ("activeSpace", kSpaceNames[activeSpace]);
-    root->setProperty ("backgroundColor", colourToHex (background));
     root->setProperty ("guides", guidesVisible);
     root->setProperty ("grainMarks", grainMarks);
     root->setProperty ("masterVol", std::round (param ("masterVolume") * 10.0f) / 10.0f);
@@ -716,7 +750,14 @@ var Model::toSessionJson() const
 
 void Model::applyLook (const var& g)
 {
-    background = hexToColour (g["backgroundColor"].toString(), DEFAULT_BACKGROUND);
+    // v0.1.0 sessions had one field colour (top level) for both halves; now each space has its own (decision 24)
+    const auto spacesVar = g["spaces"];
+    for (int s = 0; s < NUM_SPACES; ++s)
+    {
+        const var sp = spacesVar.isArray() && s < spacesVar.size() ? spacesVar[s] : var();
+        const String hex = sp["backgroundColor"].isString() ? sp["backgroundColor"].toString() : g["backgroundColor"].toString();
+        background[(size_t) s] = hexToColour (hex, DEFAULT_BACKGROUND[s]);
+    }
     guidesVisible = g["guides"].isVoid() || (bool) g["guides"];
     grainMarks = g["grainMarks"].isVoid() || (bool) g["grainMarks"];
 }
@@ -803,6 +844,11 @@ bool Model::applySessionJson (const var& data, const File& sessionFile)
             if (ce - cs >= MIN_REGION) { setParam (clipStartId (s), cs); setParam (clipEndId (s), ce); }
             else { setParam (clipStartId (s), 0); setParam (clipEndId (s), 1); }
             setParam (onId (s), sp["on"].isVoid() || (bool) sp["on"] ? 1.0f : 0.0f);
+            int grid = 0, scale = ixi::kDefaultScale;
+            for (int i = 0; i < ixi::kNumPitchGrids; ++i) if (sp["pitchGrid"].toString() == ixi::kPitchGridIds[i]) grid = i;
+            for (int i = 0; i < ixi::kNumScales; ++i) if (sp["scale"].toString() == ixi::kScales[i].id) scale = i;
+            setParam (pitchGridId (s), (float) grid);
+            setParam (scaleId (s), (float) scale);
         }
     }
     activeSpace = data["activeSpace"].toString() == "B" ? 1 : 0;
@@ -856,8 +902,13 @@ void Model::newSession()
 void Model::resetToDefault()
 {
     setParam ("masterVolume", 0.0f);
-    for (int s = 0; s < NUM_SPACES; ++s) setParam (onId (s), 1.0f);
-    background = DEFAULT_BACKGROUND;
+    for (int s = 0; s < NUM_SPACES; ++s)
+    {
+        setParam (onId (s), 1.0f);
+        setParam (pitchGridId (s), 0.0f);
+        setParam (scaleId (s), (float) ixi::kDefaultScale);
+        background[(size_t) s] = DEFAULT_BACKGROUND[s];
+    }
     guidesVisible = true;
     grainMarks = true;
     notifySettings();

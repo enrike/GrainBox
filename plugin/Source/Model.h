@@ -56,13 +56,16 @@ juce::String paramId (int space, int param);      // "a_dur"
 juce::String clipStartId (int space);             // "a_clipStart"
 juce::String clipEndId (int space);
 juce::String onId (int space);                    // "a_on"
+juce::String pitchGridId (int space);             // "a_pitchGrid"
+juce::String scaleId (int space);                 // "a_scale"
 float defaultParamValue (int space, int param);   // from the default layout
 juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
 juce::String formatValue (int param, float value);
 juce::String formatDb (float db);
 
 constexpr int NUM_PEAKS = 512;                     // waveform overview of a sample (field and Region)
-inline const juce::Colour DEFAULT_BACKGROUND { 0xffffffff };
+// the field colour of each half: A white, B a little darker so the two spaces read apart (decision 24)
+inline const juce::Colour DEFAULT_BACKGROUND[NUM_SPACES] = { juce::Colour (0xffffffff), juce::Colour (0xffe2e8f0) };
 
 struct SampleRef { juce::String name, path; };
 
@@ -103,7 +106,7 @@ public:
     std::array<std::optional<SampleRef>, NUM_SPACES> pending;  // sample of a session not loaded yet
     std::set<int> selected;                                    // box keys (both spaces)
     int activeSpace = 0;
-    juce::Colour background = DEFAULT_BACKGROUND;
+    std::array<juce::Colour, NUM_SPACES> background { DEFAULT_BACKGROUND[0], DEFAULT_BACKGROUND[1] };
     bool guidesVisible = true;
     bool grainMarks = true;
     std::atomic<float> cpuLoad { 0.0f };                       // 0..1, set by the processor
@@ -140,6 +143,12 @@ public:
     bool isSpaceOn (int space) const { return param (onId (space)) >= 0.5f; }
     void setSpaceOn (int space, bool on);
     void toggleSpaceOn (int space);
+    ixi::PitchGrid pitchGrid (int space) const;            // of the Red box's rate axis (decision 23)
+    int scaleIndex (int space) const;
+    void setPitchGrid (int space, ixi::PitchGrid g);
+    void setScale (int space, int scale);
+    /** Where a dragged box's y lands: the Red box on its space's pitch grid (heightPx: the half's box range). */
+    float snapBoxY (int space, int box, float y, float heightPx) const;
     void setSpaceSample (int space, int sampleId);
     std::pair<float, float> region (int space) const;
     void setRegion (int space, float start, float end);      // in a gesture opened by the caller, or plain

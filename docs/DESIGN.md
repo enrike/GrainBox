@@ -37,7 +37,7 @@ original warp), so a host automation moves the box and dragging the box is a par
 (`beginChangeGesture / setValueNotifyingHost / endChangeGesture`). Unused axes (Red X, Blue Y, Green X) are
 state. Parameter IDs per space `a_…` / `b_…`; names "A Grain Duration"…
 
-Legend order (keys 1…0, BOX card, Help; the original's colour info order), with the original index:
+Legend order (keys 1…0, Help; the original's colour info order), with the original index:
 
 | Key | Box (orig. #) | Colour | X → parameter (ID), range | Y → parameter (ID), range |
 |---|---|---|---|---|
@@ -148,12 +148,12 @@ the first one becomes that space's sound.
 
 **Right panel cards**:
 - **SPACE**: an A | B two-segment toggle (the active space; Tab); then for the active space: On / Off toggle; Sample
-  menu; `Load Sample(s) | delete | delete all`; separator; `Region (Start / Len)` (guide).
-- **BOX**: the selected box: colour swatch + name; `X  Grain duration  0.111 s` / `Y  Trigger rate  7.75 /s` (mono
-  values); "3 boxes selected" for several; "Click a box" when none. Under it the compact legend: 10 swatches with
-  short names in two columns; clicking one selects that box in the active space.
+  menu; `Load Sample(s) | delete | delete all`; separator; `Region (Start / Len)` (guide); separator; the **Grid**
+  row of the active space (decision 23): label, grid menu (92 px), scale menu.
+- (The BOX card of v0.1.0 was removed: it repeated the field's tooltip and drag label, decision 12.)
 - **SAMPLING** (guide, R).
-- **SETTINGS & SESSIONS** (guide): Session rows; Background | Hide Guides (G); Grain marks on / off.
+- **SETTINGS & SESSIONS** (guide): Session rows; Background with two swatches A | B (decision 24) | Hide Guides (G);
+  Grain marks on / off.
 
 **Help**: The idea · Get started · The two spaces · The boxes (the full legend with what each axis does, ReadMe
 wording) · Sounds and regions · Sampling · Settings & top bar · Shortcuts · about (GPL, ixi audio, "grainBox 0.1
@@ -162,12 +162,14 @@ Beta, ixi software, 2004, SuperCollider 3").
 ## 6. Sessions
 
 Guide §5: JSON with `"app": "GrainBox"`, schema 1, the library (`samples: [{path, name}]`), and per space
-`{sample, on, clip: {start, end}, boxes: [{x, y} × 10]}` (legend order, by name), plus `backgroundColor`,
-`grainMarks`, `masterVol`. Name `grainbox-<sample of A>-<date>.json`. Switching never starts or stops play; the
+`{sample, on, clip: {start, end}, boxes: [{x, y} × 10], backgroundColor, pitchGrid, scale}` (legend order, by
+name; grid and scale by id as the other apps: `"scale"`, `"minpenta"`), plus `grainMarks`, `masterVol`. A v0.1.0
+session's top-level `backgroundColor` goes to both halves. Name `grainbox-<sample of A>-<date>.json`. Switching never starts or stops play; the
 boxes jump to their new places (the parameters follow).
 - `new session`: keeps the library; boxes back to the default layout, regions to the whole sound, both spaces On; no
   session selected.
-- `reset to default`: settings back to default (background, grain marks, master Vol, spaces On); keeps the boxes,
+- `reset to default`: settings back to default (backgrounds, grain marks, pitch grids Off / Minor pentatonic, master
+  Vol, spaces On); keeps the boxes,
   the samples and the list; does not touch play.
 
 ## 7. Tests (as SpinDrum / StockSynth)

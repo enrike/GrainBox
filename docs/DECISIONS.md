@@ -21,8 +21,8 @@ the choice made here is marked *(chosen in the session)*, so the owner can chang
   same amount, each one kept inside its own space; arrows nudge (Shift × 5). Del does nothing.
 - **(5) Ranges**: the original ranges and warps (§2.2), except **grain duration 0.01 … 1.5 s** (exp; the original box
   stopped at 0.1 s). Values are continuous (no 0.01 rounding; rounding only for display).
-- **(6) Pitch**: the original **rate −2 … +2, linear** on Red Y (0 = silence, below = backwards). **No pitch Grid** in
-  v0.1.0: an adaptation of the guide's Pitch grid item (there is no semitone axis).
+- **(6) Pitch**: the original **rate −2 … +2, linear** on Red Y (0 = silence, below = backwards). v0.1.0 had no pitch
+  Grid; the owner asked for it after trying v0.1.0: see decision 23 (the axis stays linear rate).
 - **(7) Start values and positions**: the sound **always follows the boxes**, from the start (fixes §6.2). The default
   layout is the original's with the random parts drawn once and fixed (`DESIGN.md` §3), so `new session` is
   reproducible.
@@ -36,9 +36,9 @@ the choice made here is marked *(chosen in the session)*, so the owner can chang
   the region and grains wrap inside it.
 - **(11) Field drawing**: each half shows its sound's **waveform** (the region) faintly, and the **grains** being
   played as short marks at their read position, fading.
-- **(12) Box info**: a **BOX card** in the panel with the selected box (colour, X and Y parameter names and values
-  with units) and a compact colour legend; a **tooltip** on the field while hovering or dragging a box; the full
-  legend in Help. No typed values in v0.1.0 *(chosen in the session)*.
+- **(12) Box info**: a **tooltip** on the field while hovering a box and the same text in a label next to a dragged
+  box; the full legend in Help. No typed values *(chosen in the session)*. The v0.1.0 **BOX card** (selected box
+  and a colour legend) was **removed** after the owner tried v0.1.0: it added nothing to what the field shows.
 - **(13) Play / Stop**: button in the top bar and Space, as Slicer / StockSynth; **starts stopped**. Each space has
   its own **On / Off** (in its card; right-click on a half switches it too, the guide's right-click = mute).
 - **(14) Recording**: the guide's **Rec WAV** (top bar) replaces `record`; the guide's **SAMPLING card (R)** is in
@@ -61,6 +61,31 @@ the choice made here is marked *(chosen in the session)*, so the owner can chang
   pushed with the first "sube"; the work branches go on top of it.
 - **(22) Name**: **GrainBox** (app, plugin, Help), plugin code `Grbx`.
 
+## After trying v0.1.0 (2026-12-17)
+
+- **BOX card removed** (owner): it repeated the field's tooltip and drag label (decision 12).
+- **(23) Pitch grid, one per space** (owner: "como Lauki y las demás apps"; one per space and the Red axis kept as
+  linear rate, the session's proposals, answered "A"). The guide's Grid (Off / Cents / Scale / Harmonic, the same
+  scales, ids, names, toasts and drawing as Lauki, `ixi/snippets/PitchGrid.h` from the guide's templates), adapted to
+  the rate axis in `dsp/RateGrid.h`:
+  - a rate r is the pitch 12·log2|r| st (rate 1 = 0 st = the root of every scale); the grid works on |r| and keeps
+    the sign (backwards mirrors forwards). Pitch range of the grid: −36 st (rate 1/8) … +12 st (rate 2, the top);
+  - Harmonic = the harmonic series of the lowest pitch, rate 1/8: the rates k/8, evenly spaced on the linear axis,
+    with the sample's own pitch as h8;
+  - Cents: 10-cent steps where they are at least 2 px apart at that rate, else 50 (Lauki's rule per position);
+  - a dragged Red box near the middle (|r| < 1/16) lands on 0 (silence stays reachable); arrows step a Red box to
+    the next grid line (0 and both signs included);
+  - Scale / Harmonic also quantise the rate every grain plays (Red + the Pale red random), in the engine; 0 stays 0;
+  - per space: host parameters `a_pitchGrid` / `a_scale` (as Lauki's `pitchGrid` / `scale`), the Grid row in the
+    SPACE card for the active space, the lines on that space's half (with the guides), stored per space in the
+    session (`pitchGrid`, `scale` ids). `reset to default` puts both grids Off / Minor pentatonic; `new session`
+    keeps them (they are settings).
+- **(24) Background per space** (owner: "un color de fondo más oscuro para distinguir los dos espacios"; two
+  swatches, the session's proposal): `Background [A] [B] | Hide Guides (G)` (the swatches carry the space's
+  letter; the hex is in their tooltips). Default **A white, B slate 200 `#e2e8f0`** (first tried slate 100: too
+  close to white). The waveform colour follows each half's background. Sessions store `backgroundColor` per space;
+  a v0.1.0 session's single colour goes to both.
+
 ## Checklist of shared features (guide §12)
 
 | Feature | Here |
@@ -80,8 +105,8 @@ the choice made here is marked *(chosen in the session)*, so the owner can chang
 | Sample library row, chooser filters in both cases | used |
 | Several selected items take a new sound | **not applicable**: boxes have no sound; a space's Sample menu sets that space's sound |
 | Region (Start / Len) | used, one per space (decision 10) |
-| Pitch grid | **left out** in v0.1.0 (decision 6: rate axis, no semitones) |
-| SETTINGS card | used: Session rows, Background, Hide Guides, Grain marks switch; no pitch range / grid |
+| Pitch grid | **adapted** (decision 23): one per space, on the Red box's linear rate axis; no Vertical Pitch Range (the axis is −2 … +2) |
+| SETTINGS card | used: Session rows, Background (**adapted**: one swatch per space, decision 24), Hide Guides, Grain marks switch; no pitch range; the Grid row is in the SPACE card (per space) |
 | Sessions | used |
 | Standalone (Options, maximise, start size, reopens with its state) | used |
 | JACK on Linux | used |

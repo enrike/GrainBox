@@ -13,7 +13,7 @@ Native (JUCE) port of grainBox (ixi software, 2004, SuperCollider 3).
   - engine (`dsp/GrainEngine`): two spaces, TGrains-style grains, random modulation, the original's reverb per
     space, fades, grain events for the UI;
   - model, processor, editor: the field in two halves (waveform, grain marks, boxes, connections, selection mark,
-    tooltips, drag label), the panel (SPACE with Region, BOX with legend, SAMPLING, SETTINGS & SESSIONS), top bar
+    tooltips, drag label), the panel (SPACE with Region, SAMPLING, SETTINGS & SESSIONS), top bar
     (Play / Stop, CPU and grains badge, meters, Vol, Rec WAV), Help, keys, drag and drop per half, sessions,
     plugin state;
   - tests: engine (44.1 / 48 / 96 kHz), plugin (processor + model + editor, keys, mouse, sessions, state,
@@ -22,10 +22,20 @@ Native (JUCE) port of grainBox (ixi software, 2004, SuperCollider 3).
     see the notes for the guide in `docs/DECISIONS.md`);
   - `amiu.aif` and `hole.aif` from the original in `plugin/tests/data/` (decision 20, owner's OK);
   - README in the shape of the other apps, `docs/screenshot.png`.
-- Not tried yet: the CI full build (plugins, pluginval, macOS / Windows); the owner has not tried the app yet.
+- Not tried yet: the CI full build (plugins, pluginval, macOS / Windows).
+- The owner tried the Linux Standalone of v0.1.0 (2026-12-17) and asked for (done on `first-version`, built and tested
+  here, not pushed yet):
+  - the **BOX card removed** (decision 12);
+  - a darker background to tell the spaces apart: **one swatch per space**, B slate 200 by default (decision 24);
+  - the **pitch grid** of the other apps, **one per space**, on the Red box's rate axis (decision 23; Grid row in
+    the SPACE card, lines on the half, every grain on the grid with Scale / Harmonic, engine + plugin tests);
+  - a review of the **graphic design across all the apps** (fonts, bold, colours, sizes, spacing, names): in
+    progress, see "Open".
 
 ## Open
 
+- Design consistency review across the ixi apps (owner, 2026-12-17): compare and report the differences; the fixes in
+  other apps belong to their sessions (and the shared spec to the guide).
 - The owner tries the Linux Standalone of v0.1.0 and gives feedback. Full build (three platforms) only on request:
   `gh api -X POST repos/enrike/GrainBox/actions/workflows/build.yml/dispatches -f ref=first-version`.
 - Merge `first-version` only when the owner says "mergea" (REST API, CLAUDE.md); then the v0.1.0 tag by the owner.

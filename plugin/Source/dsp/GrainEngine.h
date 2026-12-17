@@ -23,6 +23,8 @@
 #include <cstdint>
 #include <vector>
 
+#include "RateGrid.h"
+
 namespace grainbox
 {
 
@@ -95,6 +97,8 @@ struct SpaceParams
     float v[kNumParams] {};
     float clipStart = 0.0f, clipEnd = 1.0f;   // region of the sound, 0..1
     bool on = true;
+    int pitchGrid = 0;                        // ixi::PitchGrid of the space (decision 23)
+    int scale = ixi::kDefaultScale;
 };
 
 struct Params

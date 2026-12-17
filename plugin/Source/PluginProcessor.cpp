@@ -28,6 +28,8 @@ GrainBoxProcessor::GrainBoxProcessor()
         sp.clipStart = apvts.getRawParameterValue (grainbox::clipStartId (s));
         sp.clipEnd = apvts.getRawParameterValue (grainbox::clipEndId (s));
         sp.on = apvts.getRawParameterValue (grainbox::onId (s));
+        sp.pitchGrid = apvts.getRawParameterValue (grainbox::pitchGridId (s));
+        sp.scale = apvts.getRawParameterValue (grainbox::scaleId (s));
     }
     writerThread.startThread();
     if (auto* mm = MessageManager::getInstanceWithoutCreating(); mm != nullptr && mm->isThisTheMessageThread())
@@ -84,6 +86,8 @@ void GrainBoxProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& mi
         dst.clipStart = src.clipStart->load (relaxed);
         dst.clipEnd = src.clipEnd->load (relaxed);
         dst.on = src.on->load (relaxed) >= 0.5f;
+        dst.pitchGrid = (int) std::lround (src.pitchGrid->load (relaxed));
+        dst.scale = ixi::clampScale ((int) std::lround (src.scale->load (relaxed)));
     }
 
     float* L = buffer.getWritePointer (0);

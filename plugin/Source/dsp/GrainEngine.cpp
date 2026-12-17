@@ -184,7 +184,9 @@ void GrainEngine::startGrain (int s, const SpaceParams& p) noexcept
     const auto& v = p.v;
     const double durS = std::max (MIN_GRAIN_S, (double) v[Dur] + (double) sp.rDur.value * v[DurRandWidth]);
     const int len = std::max (4, (int) std::floor (durS * sr));
-    const double rate = (double) v[Rate] + (double) sp.rRate.value * v[RateRandWidth];
+    // the pitch grid (Scale / Harmonic) puts the rate every grain plays on the grid (decision 23)
+    const double rate = quantiseRate (ixi::pitchGridFromIndex (p.pitchGrid), p.scale,
+                                      (double) v[Rate] + (double) sp.rRate.value * v[RateRandWidth]);
     const double step = rate * d->sr / sr;
     const double centreS = ((double) rs + (double) std::clamp (v[Centre], 0.0f, 1.0f) * rl) / d->sr
                          + (double) sp.rPos.value * v[CentreRandWidth];
