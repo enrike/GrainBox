@@ -38,6 +38,11 @@ Native (JUCE) port of grainBox (ixi software, 2004, SuperCollider 3).
   the empty Sample menu "— Choose or import audio —". Plugin tests, ctest (under Xvfb) and the g++-11 build pass.
   Pushed; branch build passes: run 50038954022, artifact `GrainBox-first-version-Linux` 17107228880.
 
+- Merged into `main` (PR #1, 88ea9f5) after the full CI build passed (run 50044803918: Linux, macOS, Windows,
+  pluginval) and ASan + UBSan here. Before tagging v0.1.0 the owner asked to fix the **Cents grid drawing** (on
+  `next`): Lauki's ruler of ticks on the left at the marks the Red box lands on, labels every 1 / 2 / 3 / 6 / 12 st
+  per octave, one rule (`centsStepAt`, 3 px) for the ruler and the snapping; snapshot `editor_cents.png` in the tests.
+
 ## Open
 
 - Design decisions (§6 of `docs/DESIGN-REVIEW.md`): written in the guide (merged: ixi-juce-guide PR #21, main e24aa7e); the other apps'

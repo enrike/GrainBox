@@ -273,10 +273,9 @@ float Model::snapBoxY (int space, int box, float y, float heightPx) const
     const auto grid = pitchGrid (space);
     if (kBoxes[box].yParam != Rate || grid == ixi::PitchGrid::Off) return y;
     const double rate = mapParam (Rate, jlimit (0.0f, 1.0f, y));
-    // Cents: 10-cent steps where they are at least 2 px apart at this rate, otherwise 50 (as Lauki's ruler)
+    // Cents: the step of the ruler drawn there (10 or 50 cents, centsStepAt)
     const double pxPerRate = heightPx / (double) (kParamSpecs[Rate].max - kParamSpecs[Rate].min);
-    const double px10 = std::abs (rate) * (std::exp2 (10.0 / 1200.0) - 1.0) * pxPerRate;
-    const double r = snapRate (grid, scaleIndex (space), rate, px10 >= 2.0 ? 10 : 50);
+    const double r = snapRate (grid, scaleIndex (space), rate, centsStepAt (std::abs (rate), pxPerRate));
     return jlimit (0.0f, 1.0f, unmapParam (Rate, (float) r));
 }
 

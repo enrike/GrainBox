@@ -60,6 +60,7 @@ private:
     void paintDragLabel (juce::Graphics&);
     void endDrag();
     void paintGrid (juce::Graphics&, int space);
+    void paintCents (juce::Graphics&, int space, bool darkBackground);
     juce::Colour ink (int space) const;     // text and lines: dark on light backgrounds, white on dark ones
 
     Model& model;

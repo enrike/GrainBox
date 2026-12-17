@@ -328,6 +328,10 @@ struct Runner : private Timer
                     m.setActiveSpace (0);
                     field.invalidateGuides();
                     snapshot ("editor_grid.png");
+                    m.setPitchGrid (0, ixi::PitchGrid::Cents);
+                    field.invalidateGuides();
+                    snapshot ("editor_cents.png");
+                    snapshot ("editor_cents@2x.png", 2.0f);
                     m.setPitchGrid (0, ixi::PitchGrid::Off);
                     m.setParam (paramId (0, Rate), 1.0f);
                     m.setParam (paramId (1, Rate), 1.0f);
