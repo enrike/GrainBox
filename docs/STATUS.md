@@ -23,8 +23,8 @@ Native (JUCE) port of grainBox (ixi software, 2004, SuperCollider 3).
   - `amiu.aif` and `hole.aif` from the original in `plugin/tests/data/` (decision 20, owner's OK);
   - README in the shape of the other apps, `docs/screenshot.png`.
 - Not tried yet: the CI full build (plugins, pluginval, macOS / Windows).
-- The owner tried the Linux Standalone of v0.1.0 (2026-12-17) and asked for (done on `first-version`, built and tested
-  here, not pushed yet):
+- The owner tried the Linux Standalone of v0.1.0 (2026-12-17) and asked for (done on `first-version`, pushed; branch
+  build passes: run 49999405612, artifact `GrainBox-first-version-Linux` 17091400962):
   - the **BOX card removed** (decision 12);
   - a darker background to tell the spaces apart: **one swatch per space**, B slate 200 by default (decision 24);
   - the **pitch grid** of the other apps, **one per space**, on the Red box's rate axis (decision 23; Grid row in
