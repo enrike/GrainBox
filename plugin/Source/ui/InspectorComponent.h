@@ -1,4 +1,4 @@
-// GrainBox — right panel in cards: SPACE, PITCH, SAMPLING, SETTINGS & SESSIONS (docs/DESIGN.md §5).
+// GrainBox — right panel in cards: SPACE, SAMPLING, SETTINGS & SESSIONS (docs/DESIGN.md §5).
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
@@ -137,12 +137,7 @@ private:
     Txt sampleLbl;
     Btn loadBtn { "Load Sample(s)", Btn::dark(), 11.0f };
     ixi::ui::ConfirmButton deleteSampleBtn { "delete", Btn::danger(), 10.0f }, deleteAllBtn { "delete all", Btn::danger(), 10.0f };
-    Txt regionLbl;
-
-    // PITCH (the pitch grid of the active space, decision 23)
-    ixi::ui::Heading pitchHead { "Pitch" };
-    ixi::ui::Badge pitchBadge;
-    Txt gridLbl;
+    Txt regionLbl, pitchLbl, gridLbl;   // pitch grid of the active space (decision 23)
     Txt regionIn { ixi::ui::mono (9.0f), ixi::ui::slate700 },
         regionLen { ixi::ui::mono (9.0f), juce::Colour (0xff1d4ed8), juce::Justification::centred },
         regionOut { ixi::ui::mono (9.0f), ixi::ui::slate700, juce::Justification::centredRight };

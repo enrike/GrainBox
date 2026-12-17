@@ -28,7 +28,7 @@ Native (JUCE) port of grainBox (ixi software, 2004, SuperCollider 3).
   - the **BOX card removed** (decision 12);
   - a darker background to tell the spaces apart: **one swatch per space**, B slate 200 by default (decision 24);
   - the **pitch grid** of the other apps, **one per space**, on the Red box's rate axis (decision 23; Grid row in
-    its own PITCH card, lines on the half, every grain on the grid with Scale / Harmonic, engine + plugin tests);
+    the SPACE card, lines on the half, every grain on the grid with Scale / Harmonic, engine + plugin tests);
   - a review of the **graphic design across all the apps** (fonts, bold, colours, sizes, spacing, names): in
     progress, see "Open".
 

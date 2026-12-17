@@ -40,7 +40,7 @@ SOUNDS AND REGIONS
 - Region (Start / Len): the part of the sound the active space uses. Drag the handles to set the start and the end, drag between them to shift both, double-click between them to go back to the whole sound. Grains wrap inside the region.
 
 PITCH GRID
-- Grid (PITCH card, one per space: the card shows the active space's) sets what the Red box (rate) of the active space sticks to: Off = free; Cents = the cent marks (10 or 50 cents, as the field's height allows); Scale = the notes of the chosen scale; Harmonic = the harmonic series of rate 1/8 (the rates 1/8, 2/8, 3/8... up to 2; the sample's own pitch is h8). The root of every scale is the sample's own pitch (rate 1).
+- Pitch grid (SPACE card, one per space) sets what the Red box (rate) of the active space sticks to: Off = free; Cents = the cent marks (10 or 50 cents, as the field's height allows); Scale = the notes of the chosen scale; Harmonic = the harmonic series of rate 1/8 (the rates 1/8, 2/8, 3/8... up to 2; the sample's own pitch is h8). The root of every scale is the sample's own pitch (rate 1).
 - With Scale and Harmonic every grain also plays on the grid, the random part of the Pale red box included. The grid works the same below the middle (backwards); near the middle the Red box lands on 0 (silence). The arrow keys move a Red box to the next grid line.
 - With the guides on, the grid's lines are drawn on the space's half: the root and its octaves (h1, h2, h4...) stronger.
 

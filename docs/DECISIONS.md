@@ -76,9 +76,9 @@ the choice made here is marked *(chosen in the session)*, so the owner can chang
   - a dragged Red box near the middle (|r| < 1/16) lands on 0 (silence stays reachable); arrows step a Red box to
     the next grid line (0 and both signs included);
   - Scale / Harmonic also quantise the rate every grain plays (Red + the Pale red random), in the engine; 0 stays 0;
-  - per space: host parameters `a_pitchGrid` / `a_scale` (as Lauki's `pitchGrid` / `scale`), the Grid row in its
-    own **PITCH card** (owner: "en una tarjeta aparte como en las demás apps"; SonicPen's card name), with a badge
-    "SPACE A / B" for the active space, the lines on that space's half (with the guides), stored per space in the
+  - per space: host parameters `a_pitchGrid` / `a_scale` (as Lauki's `pitchGrid` / `scale`), the Grid row in the
+    SPACE card for the active space, as its own part under a line and the title "Pitch grid (Red box)" (the owner
+    first asked for a separate card as in the other apps, then preferred it in SPACE, set apart from the sample), the lines on that space's half (with the guides), stored per space in the
     session (`pitchGrid`, `scale` ids). `reset to default` puts both grids Off / Minor pentatonic; `new session`
     keeps them (they are settings).
 - **(24) Background per space** (owner: "un color de fondo más oscuro para distinguir los dos espacios"; two
@@ -107,7 +107,7 @@ the choice made here is marked *(chosen in the session)*, so the owner can chang
 | Several selected items take a new sound | **not applicable**: boxes have no sound; a space's Sample menu sets that space's sound |
 | Region (Start / Len) | used, one per space (decision 10) |
 | Pitch grid | **adapted** (decision 23): one per space, on the Red box's linear rate axis; no Vertical Pitch Range (the axis is −2 … +2) |
-| SETTINGS card | used: Session rows, Background (**adapted**: one swatch per space, decision 24), Hide Guides, Grain marks switch; no pitch range; the Grid row is in its own PITCH card (per space) |
+| SETTINGS card | used: Session rows, Background (**adapted**: one swatch per space, decision 24), Hide Guides, Grain marks switch; no pitch range; the Grid row is in the SPACE card (per space) |
 | Sessions | used |
 | Standalone (Options, maximise, start size, reopens with its state) | used |
 | JACK on Linux | used |
