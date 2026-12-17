@@ -32,10 +32,15 @@ Native (JUCE) port of grainBox (ixi software, 2004, SuperCollider 3).
   - a review of the **graphic design across all the apps** (fonts, bold, colours, sizes, spacing, names): done,
     `docs/DESIGN-REVIEW.md` (every app built and screenshot here); proposals waiting for the owner.
 
+- The owner decided the design review (`docs/DESIGN-REVIEW.md` §6, decision 25); done here (local commit, not
+  pushed): the ixi logo is the site link (no text link), Hide Panel with the panel icon, the Region as Lauki (new
+  guide template `ixi/ui/RegionEditor.h`, plus `playIcon` / `stopIcon` / `panelIcon` / `LogoLink` in `IxiUiKit.h`),
+  the empty Sample menu "— Choose or import audio —". Plugin tests, ctest (under Xvfb) and the g++-11 build pass.
+
 ## Open
 
-- Design consistency review (`docs/DESIGN-REVIEW.md`): the owner decides the proposals (§5); the fixes in other
-  apps belong to their sessions, the look spec to the guide.
+- Design decisions (§6 of `docs/DESIGN-REVIEW.md`): written in the guide (branch there, local); the other apps'
+  sessions were told what to change (their replies are information for the owner).
 - The owner tries the Linux Standalone of v0.1.0 and gives feedback. Full build (three platforms) only on request:
   `gh api -X POST repos/enrike/GrainBox/actions/workflows/build.yml/dispatches -f ref=first-version`.
 - Merge `first-version` only when the owner says "mergea" (REST API, CLAUDE.md); then the v0.1.0 tag by the owner.

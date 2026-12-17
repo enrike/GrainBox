@@ -356,6 +356,19 @@ struct Runner : private Timer
                 const auto [s0, e0] = m.region (1);
                 check (near (s0, 0.2f) && near (e0, 0.8f), "B region 20 % - 80 %");
                 check (near (proc->apvts.getRawParameterValue ("b_clipStart")->load(), 0.2f), "region = host parameters");
+                {
+                    // the Region (guide template, as Lauki): its editor shows B's region; a drag and Full act on B
+                    auto& ed = insp.region.editor;
+                    check (near (ed.start(), 0.2f) && near (ed.end(), 0.8f), "Region editor shows B's region");
+                    ed.onGestureStart(); ed.onChange (0.3f, 0.7f); ed.onGestureEnd();
+                    check (near (m.region (1).first, 0.3f) && near (m.region (1).second, 0.7f), "Region drag sets B's region");
+                    ed.reset();
+                    check (near (m.region (1).first, 0.0f) && near (m.region (1).second, 1.0f), "Full / double-click: the whole sound");
+                    check (near (m.region (0).first, 0.0f) && near (m.region (0).second, 1.0f), "and A untouched");
+                    m.setRegion (1, 0.2f, 0.8f);
+                    insp.tick();
+                    check (near (ed.start(), 0.2f) && near (ed.end(), 0.8f), "Region editor follows the model (host)");
+                }
                 ++step; return;
             }
             case 5:

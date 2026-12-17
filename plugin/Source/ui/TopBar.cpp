@@ -80,25 +80,10 @@ void VuMeter::paint (Graphics& g)
 }
 
 // ---------------------------------------------------------------- TopBar
-// Play / Stop icons (as Slicer)
-static void playIcon (Graphics& g, Rectangle<float> r, Colour c)
+TopBar::TopBar (GrainBoxProcessor& p)
+    : proc (p), logo (ImageCache::getFromMemory (BinaryData::ixi_logo_png, BinaryData::ixi_logo_pngSize))
 {
-    Path p;
-    p.addTriangle (r.getX() + 2, r.getY() + 1, r.getX() + 2, r.getBottom() - 1, r.getRight() - 1, r.getCentreY());
-    g.setColour (c); g.fillPath (p);
-}
-
-static void stopIcon (Graphics& g, Rectangle<float> r, Colour c)
-{
-    g.setColour (c); g.fillRect (r.reduced (2.0f));
-}
-
-TopBar::TopBar (GrainBoxProcessor& p) : proc (p)
-{
-    site.setFont (sans (11.0f), false);
-    site.setColour (HyperlinkButton::textColourId, muted);
-    addAndMakeVisible (site);
-    ixiLogo = ImageCache::getFromMemory (BinaryData::ixi_logo_png, BinaryData::ixi_logo_pngSize);
+    addAndMakeVisible (logo);
     playBtn.setTooltip ("Play / Stop (Space)");
     playBtn.setIcon (playIcon);
     playBtn.onClick = [this] { proc.model.togglePlay(); updatePlay(); };
@@ -129,6 +114,7 @@ TopBar::TopBar (GrainBoxProcessor& p) : proc (p)
     helpBtn.setTooltip ("Quick help (H or ?)");
     helpBtn.onClick = [this] { if (onHelp) onHelp(); };
     panelBtn.setTooltip ("Show or hide the right panel");
+    panelBtn.setIcon (panelIcon);
     panelBtn.onClick = [this] { if (onToggleInspector) onToggleInspector(); };
     for (auto* b : { &recBtn, &helpBtn, &panelBtn }) addAndMakeVisible (*b);
     updatePeakButtons();
@@ -219,8 +205,6 @@ void TopBar::paint (Graphics& g)
     g.setColour (muted);
     g.setFont (sans (11.0f));
     g.drawText ("v" + String (GRAINBOX_VERSION), 88, 0, 50, getHeight(), Justification::centredLeft);
-    if (ixiLogo.isValid() && ! logoArea.isEmpty())
-        g.drawImage (ixiLogo, logoArea.toFloat(), RectanglePlacement::centred);
     g.setColour (Colours::white); g.fillRoundedRectangle (masterBox.toFloat(), 4.0f);
     g.setColour (line); g.drawRoundedRectangle (masterBox.toFloat().reduced (0.5f), 4.0f, 1.0f);
     if (! hintsArea.isEmpty())
@@ -235,9 +219,8 @@ void TopBar::paint (Graphics& g)
 void TopBar::resized()
 {
     auto r = getLocalBounds().reduced (14, 0).withTrimmedBottom (1);
-    const int h = 26, y = (getHeight() - h) / 2;
     auto place = [&] (Component& c, int w, int ch = 26) { c.setBounds (r.removeFromRight (w).withSizeKeepingCentre (w, ch)); r.removeFromRight (8); };
-    place (panelBtn, 92);
+    place (panelBtn, 104);
     place (helpBtn, 52);
     place (recBtn, 128);
     const int mw = 118 + 124 + 2 * 66 + 22 + 76 + 54 + 7 * 6;
@@ -254,9 +237,8 @@ void TopBar::resized()
     put (volValue, 54, 20);
     place (playBtn, 78);
     auto left = getLocalBounds().withTrimmedLeft (130);
-    site.setBounds (left.removeFromLeft (110).withSizeKeepingCentre (110, h).withY (y));
-    const int logoW = ixiLogo.isValid() ? roundToInt (20.0f * (float) ixiLogo.getWidth() / (float) ixiLogo.getHeight()) : 0;
-    logoArea = left.removeFromLeft (logoW).withSizeKeepingCentre (logoW, 20);
+    const int logoW = logo.idealWidth();
+    logo.setBounds (left.removeFromLeft (logoW).withSizeKeepingCentre (logoW, LogoLink::kHeight));
     hintsArea = left.withRight (r.getRight()).withTrimmedLeft (12);
     if (hintsArea.getWidth() < 520) hintsArea = {};
 }

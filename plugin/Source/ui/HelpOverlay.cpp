@@ -37,7 +37,7 @@ THE BOXES (key, colour: X | Y)
 
 SOUNDS AND REGIONS
 - The Sample menu (SPACE card) chooses the sound of the active space from the library. Stereo files are played as mono. Under it: Load Sample(s); delete (click twice) removes the sample shown from the library (a space that used it takes the next one); delete all (click twice) empties the library. The files on disk are never touched.
-- Region (Start / Len): the part of the sound the active space uses. Drag the handles to set the start and the end, drag between them to shift both, double-click between them to go back to the whole sound. Grains wrap inside the region.
+- Region (Start / End): the part of the sound the active space uses. Drag the handles to set the start and the end (a click outside the band moves the nearest one there), drag the band to move both; Full or a double-click goes back to the whole sound. Under it: In, Dur and Out in seconds. Grains wrap inside the region.
 
 PITCH GRID
 - Pitch grid (SPACE card, one per space) sets what the Red box (rate) of the active space sticks to: Off = free; Cents = the cent marks (10 or 50 cents, as the field's height allows); Scale = the notes of the chosen scale; Harmonic = the harmonic series of rate 1/8 (the rates 1/8, 2/8, 3/8... up to 2; the sample's own pitch is h8). The root of every scale is the sample's own pitch (rate 1).

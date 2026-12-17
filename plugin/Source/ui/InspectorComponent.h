@@ -6,6 +6,7 @@
 #include "../Model.h"
 #include "../ixi/look/IxiUiKit.h"
 #include "../ixi/session/SessionRow.h"
+#include "../ixi/ui/RegionEditor.h"
 
 namespace grainbox
 {
@@ -31,38 +32,6 @@ private:
     juce::StringArray labels;
     juce::Colour col;
     int selected = 0;
-};
-
-/** Region (Start / Len) of the active space's sound (ixi-juce-guide §3, from Slicer). */
-class RegionComponent : public juce::Component, public juce::SettableTooltipClient
-{
-public:
-    explicit RegionComponent (Model& m) : model (m)
-    {
-        setTooltip ("Drag the handles to set start / end; drag between handles to shift both; double-click between handles to reset");
-    }
-    void paint (juce::Graphics&) override;
-    void mouseMove (const juce::MouseEvent&) override;
-    void mouseExit (const juce::MouseEvent&) override { hoverBand = false; repaint(); }
-    void mouseDown (const juce::MouseEvent&) override;
-    void mouseDrag (const juce::MouseEvent&) override;
-    void mouseUp (const juce::MouseEvent&) override;
-    void mouseDoubleClick (const juce::MouseEvent&) override;
-
-    static constexpr float kThumbW = 13.0f;
-    float valueToX (float v) const { return v * ((float) getWidth() - kThumbW) + kThumbW * 0.5f; }
-    float xToValue (float x) const { return (x - kThumbW * 0.5f) / std::max (1.0f, (float) getWidth() - kThumbW); }
-
-private:
-    enum class Drag { none, start, end, band };
-    Drag hitTestDrag (juce::Point<float>) const;
-    void gesture (bool begin);
-
-    Model& model;
-    Drag drag = Drag::none;
-    int dragSpace = 0;
-    float dragStartX = 0, origStart = 0, span = 1;
-    bool hoverBand = false;
 };
 
 /** SAMPLING card meter: the chosen source (one bar if mono) with the Start at level (from Lauki). */
@@ -97,7 +66,7 @@ public:
     ixi::SessionRow sessionRow { "GrainBox" };
     juce::ComboBox sampleBox;
     ChoiceToggle spaceSeg { { "A", "B" }, ixi::ui::slate800 };
-    RegionComponent region;
+    ixi::ui::RegionSection region;   // the active space's region (guide §3, as Lauki)
     juce::ComboBox gridBox, scaleBox;
     ixi::ui::StyledButton bgBtn[NUM_SPACES];
     ixi::ui::SegmentedToggle& onToggle() { return onRow.seg; }
@@ -114,7 +83,9 @@ private:
     void rebuildSessions();
     void syncRecorder();
     void openColourPicker (int space);
-    void syncRegionLabels();
+    void syncRegion();
+    void regionGesture (bool begin);
+    int regionSpace = 0;   // the space a region drag acts on
 
     Model& model;
     juce::AudioProcessorValueTreeState& apvts;
@@ -137,10 +108,7 @@ private:
     Txt sampleLbl;
     Btn loadBtn { "Load Sample(s)", Btn::dark(), 11.0f };
     ixi::ui::ConfirmButton deleteSampleBtn { "delete", Btn::danger(), 10.0f }, deleteAllBtn { "delete all", Btn::danger(), 10.0f };
-    Txt regionLbl, pitchLbl, gridLbl;   // pitch grid of the active space (decision 23)
-    Txt regionIn { ixi::ui::mono (9.0f), ixi::ui::slate700 },
-        regionLen { ixi::ui::mono (9.0f), juce::Colour (0xff1d4ed8), juce::Justification::centred },
-        regionOut { ixi::ui::mono (9.0f), ixi::ui::slate700, juce::Justification::centredRight };
+    Txt pitchLbl, gridLbl;   // pitch grid of the active space (decision 23)
 
     // SAMPLING
     ixi::ui::Heading samplingHead { "Sampling" };

@@ -86,6 +86,14 @@ the choice made here is marked *(chosen in the session)*, so the owner can chang
   letter; the hex is in their tooltips). Default **A white, B slate 200 `#e2e8f0`** (first tried slate 100: too
   close to white). The waveform colour follows each half's background. Sessions store `backgroundColor` per space;
   a v0.1.0 session's single colour goes to both.
+- **(25) Shared look decisions** (owner, after `docs/DESIGN-REVIEW.md`; written in the guide for every app): the
+  **ixi logo is the link** to www.ixi-audio.net (no text link; `ixi::ui::LogoLink`); **Hide Panel** with the panel
+  icon and its text (as Slicer); **Region as Lauki** — "Region (Start / End)", a small Full button, the waveform
+  with handles, In / Dur: / Out under it, click outside the band moves the nearest edge, double-click resets
+  (`ixi/ui/RegionEditor.h`, new guide template; the region stays two host parameters per space, a drag, Full and
+  the double-click are one gesture each); empty Sample menu "— Choose or import audio —"; no hex next to the
+  Background swatches; Load Sample(s) without an icon; "Pitch Range" + Grid in SETTINGS in every app **except
+  GrainBox** (per space in SPACE, decision 23).
 
 ## Checklist of shared features (guide §12)
 
@@ -105,7 +113,7 @@ the choice made here is marked *(chosen in the session)*, so the owner can chang
 | Selection mark | used, as guide §3 |
 | Sample library row, chooser filters in both cases | used |
 | Several selected items take a new sound | **not applicable**: boxes have no sound; a space's Sample menu sets that space's sound |
-| Region (Start / Len) | used, one per space (decision 10) |
+| Region (Start / End) | used (`ixi/ui/RegionEditor.h`, as Lauki), one per space (decision 10) |
 | Pitch grid | **adapted** (decision 23): one per space, on the Red box's linear rate axis; no Vertical Pitch Range (the axis is −2 … +2) |
 | SETTINGS card | used: Session rows, Background (**adapted**: one swatch per space, decision 24), Hide Guides, Grain marks switch; no pitch range; the Grid row is in the SPACE card (per space) |
 | Sessions | used |
@@ -150,3 +158,8 @@ the choice made here is marked *(chosen in the session)*, so the owner can chang
   (Lauki and SonicPen do not use `IxiUiKit.h`: smaller fonts and bold in the panel). The guide lacks a precise look
   spec (font and size per element, weights, metrics, card names and order) and a script for the side-by-side
   screenshot: both worth adding to the guide.
+- **Shared look decisions** (decision 25), brought to the guide in this session: `IxiUiKit.h` gains `playIcon`,
+  `stopIcon`, `panelIcon` and `LogoLink`; new template `templates/ui/RegionEditor.h` (Lauki's region as a
+  reusable `RegionEditor` + `RegionSection`, with gesture callbacks for apps whose region is host parameters); the
+  host test (`host_tests`) opens the editor, so run `ctest` under `scripts/run-gui-tests.sh` (without X it crashes
+  in JUCE's XEmbed).

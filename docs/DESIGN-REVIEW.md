@@ -69,3 +69,16 @@ those two apps (sizes and weight), so their panels need relaying out (more heigh
 6. SonicPen: add the site link.
 7. The guide gets a "look spec" table (fonts and sizes per element, weights, metrics, names) and a script that builds
    this side-by-side screenshot, to run before each release.
+
+## 6. The owner's decisions (2026-12-17)
+
+1. Lauki and SonicPen follow the guide's look (`IxiUiKit.h`).
+2. No `www.ixi-audio.net` text link: the ixi logo is the link (`ixi::ui::LogoLink`), in every app.
+3. Hide Panel: the panel icon and the text ("Hide Panel" / "Show Panel"), as Slicer, in every app.
+4. SonicPen's Play button as the other apps (blue "Play" with the triangle, green "Stop" with the square).
+5. Slicer and SonicPen: card title **SETTINGS & SESSIONS**; StockSynth as the guide (Session rows first).
+6. Label **Pitch Range** in every app, value format `-12 to +12 st`, default ±12.
+7. Region: every app as Lauki (`templates/ui/RegionEditor.h`).
+8. Pitch Range and Grid in SETTINGS in every app except GrainBox (two spaces: one grid per space in SPACE).
+9. Empty Sample menu: "— Choose or import audio —". No hex next to the Background swatch. Load Sample(s) without an
+   icon.
