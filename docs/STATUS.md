@@ -36,10 +36,11 @@ Native (JUCE) port of grainBox (ixi software, 2004, SuperCollider 3).
   pushed): the ixi logo is the site link (no text link), Hide Panel with the panel icon, the Region as Lauki (new
   guide template `ixi/ui/RegionEditor.h`, plus `playIcon` / `stopIcon` / `panelIcon` / `LogoLink` in `IxiUiKit.h`),
   the empty Sample menu "— Choose or import audio —". Plugin tests, ctest (under Xvfb) and the g++-11 build pass.
+  Pushed; branch build passes: run 50038954022, artifact `GrainBox-first-version-Linux` 17107228880.
 
 ## Open
 
-- Design decisions (§6 of `docs/DESIGN-REVIEW.md`): written in the guide (branch there, local); the other apps'
+- Design decisions (§6 of `docs/DESIGN-REVIEW.md`): written in the guide (merged: ixi-juce-guide PR #21, main e24aa7e); the other apps'
   sessions were told what to change (their replies are information for the owner).
 - The owner tries the Linux Standalone of v0.1.0 and gives feedback. Full build (three platforms) only on request:
   `gh api -X POST repos/enrike/GrainBox/actions/workflows/build.yml/dispatches -f ref=first-version`.

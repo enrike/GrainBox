@@ -80,5 +80,6 @@ those two apps (sizes and weight), so their panels need relaying out (more heigh
 6. Label **Pitch Range** in every app, value format `-12 to +12 st`, default ±12.
 7. Region: every app as Lauki (`templates/ui/RegionEditor.h`).
 8. Pitch Range and Grid in SETTINGS in every app except GrainBox (two spaces: one grid per space in SPACE).
+   SonicPen keeps its own PITCH card too (Scale, Key, low note, octaves: a note mapping; owner, later the same day).
 9. Empty Sample menu: "— Choose or import audio —". No hex next to the Background swatch. Load Sample(s) without an
    icon.
