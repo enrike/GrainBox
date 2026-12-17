@@ -2,10 +2,12 @@
 
 Native (JUCE) port of grainBox (ixi software, 2004, SuperCollider 3).
 
-## Where we are (2026-12-16)
+## Where we are (2026-12-17)
 
-- Branch `first-version` (local only; nothing pushed yet). Local `main` holds the initial commit (README + LICENSE),
-  to be pushed with the first "sube" (decision 21): push `main` first, then `first-version`.
+- `main` (initial commit: README + LICENSE) and `first-version` are on GitHub. The branch build (Linux Standalone)
+  passes: run 49982582997, artifact `GrainBox-first-version-Linux` (17083676477). The first run failed: the
+  runner's GCC 11.4 (Ubuntu 22.04) needed `#include <cstddef>` in `dsp/GrainEngine.h`; checked here with `g++-11`
+  (`apt install g++-11`, `-DCMAKE_CXX_COMPILER=g++-11`) before pushing again.
 - Done: analysis of the original (`docs/ORIGINAL.md`), the owner's answers (`docs/DECISIONS.md`), the app structure
   (`docs/DESIGN.md`, approved), and **v0.1.0** on `first-version`:
   - engine (`dsp/GrainEngine`): two spaces, TGrains-style grains, random modulation, the original's reverb per
@@ -20,10 +22,12 @@ Native (JUCE) port of grainBox (ixi software, 2004, SuperCollider 3).
     see the notes for the guide in `docs/DECISIONS.md`);
   - `amiu.aif` and `hole.aif` from the original in `plugin/tests/data/` (decision 20, owner's OK);
   - README in the shape of the other apps, `docs/screenshot.png`.
-- Not tried yet: the CI (nothing pushed), pluginval (runs in the CI full build), macOS / Windows.
+- Not tried yet: the CI full build (plugins, pluginval, macOS / Windows); the owner has not tried the app yet.
 
 ## Open
 
-- The owner tries v0.1.0 (a branch push builds the Linux Standalone only; the full build on request or for a tag).
+- The owner tries the Linux Standalone of v0.1.0 and gives feedback. Full build (three platforms) only on request:
+  `gh api -X POST repos/enrike/GrainBox/actions/workflows/build.yml/dispatches -f ref=first-version`.
+- Merge `first-version` only when the owner says "mergea" (REST API, CLAUDE.md); then the v0.1.0 tag by the owner.
 - Notes for the guide (in `docs/DECISIONS.md`) to be brought to ixi-juce-guide.
 - Ideas left for later (not in v0.1.0): automatic motion of the boxes (decision 19), MIDI (decision 15).
