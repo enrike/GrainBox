@@ -281,7 +281,7 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     regionLbl.setText ("Region (Start / Len)");
     add ({ &regionLbl, &region, &regionIn, &regionLen, &regionOut });
 
-    // pitch grid of the active space on the Red box's rate axis (decision 23): Lauki's / Slicer's selectors
+    // ---------------- PITCH: the grid of the active space on the Red box's rate axis (decision 23), Lauki's selectors
     gridLbl.setText ("Grid");
     for (int i = 0; i < ixi::kNumPitchGrids; ++i) gridBox.addItem (ixi::kPitchGridNames[i], i + 1);
     gridBox.setTooltip ("What the Red box (rate) of the active space sticks to. Scale and Harmonic also keep every grain's rate on the grid.");
@@ -307,7 +307,7 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
         model.setScale (s, sc);
         model.notifyToast ("Space " + String (kSpaceNames[s]) + " scale: " + ixi::kScales[sc].name + ".");
     };
-    add ({ &gridLbl, &gridBox, &scaleBox });
+    add ({ &pitchHead, &pitchBadge, &gridLbl, &gridBox, &scaleBox });
 
     // ---------------- SAMPLING (from Lauki)
     add ({ &samplingHead, &recBadge, &recMeter });
@@ -421,6 +421,8 @@ void InspectorContent::syncFromModel()
                              + c.toDisplayString (false).toLowerCase() + ". Click to change it");
     }
     const auto grid = model.pitchGrid (s);
+    pitchBadge.set ("SPACE " + String (kSpaceNames[s]), Badge::Tone::info);
+    pitchBadge.setTooltip ("The grid of the Red box of space " + String (kSpaceNames[s]) + " (each space has its own)");
     gridBox.setSelectedId ((int) grid + 1, dontSendNotification);
     scaleBox.setSelectedId (model.scaleIndex (s) + 1, dontSendNotification);
     scaleBox.setEnabled (grid == ixi::PitchGrid::Scale);
@@ -566,10 +568,15 @@ void InspectorContent::resized()
     regionIn.setBounds (ix, y, iw / 3, 12);
     regionLen.setBounds (ix + iw / 3, y, iw - 2 * (iw / 3), 12);
     regionOut.setBounds (ix + iw - iw / 3, y, iw / 3, 12);
-    y += 12;
-    sep();
+    y += 12 + cardPad;
+    cards.push_back ({ x0, top, cw, y - top });
+    y += cardGap;
+
+    // ---- PITCH: the Grid row as the other apps (label, grid menu 92 px, scale menu)
+    top = y;
+    y += cardPad;
+    head (pitchHead, &pitchBadge);
     {
-        // Grid row as the other apps: label, grid menu (92 px), scale menu (the rest)
         auto r = Rectangle<int> (ix, y, iw, 22);
         gridLbl.setBounds (r.removeFromLeft (gridLbl.getIdealWidth()));
         r.removeFromLeft (6);

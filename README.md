@@ -125,7 +125,7 @@ the first time (see Install).
 | `plugin/Source/SampleRecorder.*` | SAMPLING recorder (into `Music/GrainBox/recordings/rec-NNN.wav`), same as the other ixi apps |
 | `plugin/Source/PluginEditor.*` | Layout, keyboard, file dialogs, drag and drop |
 | `plugin/Source/ui/FieldComponent.*` | The field: the two halves, waveforms, grain marks, boxes and their connections, selection, tooltips |
-| `plugin/Source/ui/InspectorComponent.*` | Right panel: SPACE (with the Region and the Grid) / SAMPLING / SETTINGS & SESSIONS |
+| `plugin/Source/ui/InspectorComponent.*` | Right panel: SPACE (with the Region) / PITCH (the grid) / SAMPLING / SETTINGS & SESSIONS |
 | `plugin/Source/ui/TopBar.*`, `ui/HelpOverlay.*` | Top bar (Play / Stop, CPU and grains, meters, Vol, Rec WAV) and the help |
 | `plugin/Source/StandaloneApp.cpp` | Custom standalone app: Options only has the audio settings; JACK on Linux when a server runs |
 | `plugin/Source/ixi/` | Shared parts from [ixi-juce-guide](https://github.com/enrike/ixi-juce-guide) (look, sessions, toasts, standalone window) |

@@ -148,8 +148,9 @@ the first one becomes that space's sound.
 
 **Right panel cards**:
 - **SPACE**: an A | B two-segment toggle (the active space; Tab); then for the active space: On / Off toggle; Sample
-  menu; `Load Sample(s) | delete | delete all`; separator; `Region (Start / Len)` (guide); separator; the **Grid**
-  row of the active space (decision 23): label, grid menu (92 px), scale menu.
+  menu; `Load Sample(s) | delete | delete all`; separator; `Region (Start / Len)` (guide).
+- **PITCH**: badge "SPACE A / B"; the **Grid** row of the active space (decision 23): label, grid menu (92 px), scale
+  menu.
 - (The BOX card of v0.1.0 was removed: it repeated the field's tooltip and drag label, decision 12.)
 - **SAMPLING** (guide, R).
 - **SETTINGS & SESSIONS** (guide): Session rows; Background with two swatches A | B (decision 24) | Hide Guides (G);
