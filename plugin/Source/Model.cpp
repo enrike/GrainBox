@@ -434,14 +434,22 @@ void Model::loadFilesAsync (Array<File> files, LoadKind kind, int targetSpace)
     loader.addJob ([weak, files, kind, fmt, targetSpace]
     {
         auto items = std::make_shared<std::vector<std::unique_ptr<SampleItem>>>();
+        auto refused = std::make_shared<StringArray>();     // too long, or no memory for them
+        // the processor is going away (removeAllJobs): stop between files and chunks
+        auto exiting = [] { auto* job = ThreadPoolJob::getCurrentThreadPoolJob(); return job != nullptr && job->shouldExit(); };
         for (auto& f : files)
         {
+            if (exiting()) return;
             std::unique_ptr<AudioFormatReader> reader (fmt->createReaderFor (f));
             if (reader == nullptr || reader->lengthInSamples < 2 || reader->sampleRate <= 0) continue;
-            const int len = (int) std::min<int64> (reader->lengthInSamples, (int64) 600 * 192000);   // 10 min at most
+            // a damaged header (FLAC, Ogg) can claim hours, and the whole file is decoded to float: refuse long files
+            if ((double) reader->lengthInSamples > MAX_SAMPLE_MINUTES * 60.0 * std::min (reader->sampleRate, 192000.0))
+            {
+                refused->add (f.getFileName());
+                continue;
+            }
+            const int len = (int) reader->lengthInSamples;
             const int nch = std::min (2, (int) reader->numChannels);
-            AudioBuffer<float> buf (nch, len);
-            if (! reader->read (&buf, 0, len, 0, true, nch > 1)) continue;
             auto item = std::make_unique<SampleItem>();
             item->name = f.getFileNameWithoutExtension();
             item->path = f.getFullPathName();
@@ -449,11 +457,29 @@ void Model::loadFilesAsync (Array<File> files, LoadKind kind, int targetSpace)
             auto d = std::make_unique<SampleData>();
             d->len = len;
             d->sr = reader->sampleRate;
-            d->mono.assign (buf.getReadPointer (0), buf.getReadPointer (0) + len);
-            if (nch > 1)   // stereo mixed to mono (decision 10)
+            try
             {
-                const float* r = buf.getReadPointer (1);
-                for (int i = 0; i < len; ++i) d->mono[(size_t) i] = 0.5f * (d->mono[(size_t) i] + r[i]);
+                // read in chunks of 1M frames, mixed to mono on the way (decision 10): no whole-file stereo buffer
+                d->mono.assign ((size_t) len, 0.0f);
+                AudioBuffer<float> chunk (nch, std::min (len, 1 << 20));
+                bool ok = true;
+                for (int pos = 0; pos < len && ok; pos += chunk.getNumSamples())
+                {
+                    if (exiting()) return;
+                    const int m = std::min (chunk.getNumSamples(), len - pos);
+                    ok = reader->read (&chunk, 0, m, pos, true, nch > 1);
+                    const float* l = chunk.getReadPointer (0);
+                    const float* r = chunk.getReadPointer (nch > 1 ? 1 : 0);
+                    float* out = d->mono.data() + pos;
+                    if (nch > 1) for (int i = 0; i < m; ++i) out[i] = 0.5f * (l[i] + r[i]);
+                    else std::copy (l, l + m, out);
+                }
+                if (! ok) continue;
+            }
+            catch (const std::bad_alloc&)   // an exception on the loader thread would end the app or the host
+            {
+                refused->add (f.getFileName());
+                continue;
             }
             item->peaks.assign (NUM_PEAKS, 0.0f);
             float top = 0.0f;
@@ -469,9 +495,14 @@ void Model::loadFilesAsync (Array<File> files, LoadKind kind, int targetSpace)
             item->data = std::move (d);
             items->push_back (std::move (item));
         }
-        MessageManager::callAsync ([weak, items, kind, targetSpace]
+        MessageManager::callAsync ([weak, items, refused, kind, targetSpace]
         {
-            if (auto* m = weak.get()) m->onFilesLoaded (std::move (*items), kind, targetSpace);
+            auto* m = weak.get();
+            if (m == nullptr) return;
+            m->onFilesLoaded (std::move (*items), kind, targetSpace);
+            if (! refused->isEmpty())
+                m->notifyToast ("Too long (over " + String (MAX_SAMPLE_MINUTES) + " minutes) or no memory for it, not loaded: "
+                                + refused->joinIntoString (", "));
         });
     });
 }

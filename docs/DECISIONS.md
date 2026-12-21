@@ -97,6 +97,25 @@ the choice made here is marked *(chosen in the session)*, so the owner can chang
   Background swatches; Load Sample(s) without an icon; "Pitch Range" + Grid in SETTINGS in every app **except
   GrainBox** (per space in SPACE, decision 23).
 
+## After v0.1.0 (2026-12-21)
+
+- **(26) Robustness fixes from Slicer's code review** (Slicer v0.4.1, guide §6 / §10; owner: "aplícalos"):
+  - host bypass = silence (`processBlockBypassed` clears the buffer: with the input bus on, JUCE's default passed
+    the input to the output);
+  - the output channels come from the output bus, not the buffer (it has max (in, out) channels): a mono output
+    with a stereo input gets the mono downmix on channel 0;
+  - Rec WAV stopped with no frames written (engine not running) deletes the file and says "Nothing was recorded.";
+  - sample loading: files longer than 30 minutes (`MAX_SAMPLE_MINUTES`; a damaged FLAC / Ogg header can claim
+    hours) are refused with a toast instead of cut at 115 M samples; read in 1M-frame chunks mixed to mono on the way
+    (no whole-file stereo buffer), stops between files and chunks when the processor goes away, `std::bad_alloc`
+    caught (an exception on the loader thread would end the app or the host);
+  - the SAMPLING recorder's `process` returns before `prepare()` (it looped for ever with an empty scratch buffer);
+  - `IxiUiKit.h` from the guide: `StyledButton` repaints only on a real change;
+  - tests: Rec WAV format and frame count, empty recording, bypass, mono output with a stereo input, recorder
+    before prepare, a FLAC header claiming 9 h; ASan + UBSan and TSan runs of the tests.
+  - Not needed here: host gestures on a cancelled drag (the field ends them on a lost mouse-up and in its
+    destructor); master gain as one vector multiply (GrainBox's is part of its per-sample mixing loop).
+
 ## Checklist of shared features (guide §12)
 
 | Feature | Here |

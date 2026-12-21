@@ -63,6 +63,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
 juce::String formatValue (int param, float value);
 juce::String formatDb (float db);
 
+constexpr int MAX_SAMPLE_MINUTES = 30;            // longer files are refused (guide §6: a damaged header can claim hours)
 constexpr int NUM_PEAKS = 512;                     // waveform overview of a sample (field and Region)
 // the field colour of each half: A white, B a little darker so the two spaces read apart (decision 24)
 inline const juce::Colour DEFAULT_BACKGROUND[NUM_SPACES] = { juce::Colour (0xffffffff), juce::Colour (0xffe2e8f0) };

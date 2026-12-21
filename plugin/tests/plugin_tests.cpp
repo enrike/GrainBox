@@ -53,6 +53,8 @@ struct Runner : private Timer
     MemoryBlock state;
     var savedSession;
     std::function<void()> onDone;
+    File broken;
+    bool brokenIsFlac = false;
     struct ToastCatcher : Model::Listener { String last; void toast (const String& t) override { last = t; } } toasts;
 
     float render (int blocks, GrainBoxProcessor& p)
@@ -517,8 +519,17 @@ struct Runner : private Timer
                 String err;
                 check (proc->startRecording (out, err), "Rec WAV starts " + err);
                 render (40, *proc);
-                proc->stopRecording();
-                check (out.getSize() > 40 * 512 * 6, "Rec WAV wrote " + String (out.getSize()) + " bytes");
+                check (proc->stopRecording(), "Rec WAV stops with frames written");
+                {
+                    // 24-bit stereo, every frame rendered while recording
+                    std::unique_ptr<AudioFormatReader> rd (WavAudioFormat().createReaderFor (new FileInputStream (out), true));
+                    check (rd != nullptr && rd->bitsPerSample == 24 && rd->numChannels == 2 && rd->lengthInSamples == 40 * buf.getNumSamples(),
+                           "Rec WAV: 24-bit stereo, " + String (rd != nullptr ? rd->lengthInSamples : 0) + " frames");
+                }
+                // nothing rendered while recording (engine not running): no file, "Nothing was recorded."
+                File empty;
+                check (proc->startRecording (empty, err) && ! proc->stopRecording() && ! empty.existsAsFile(),
+                       "Rec WAV with no frames: the empty file is deleted");
                 // ---- layout: the whole panel fits at the default size (3 % margin)
                 const int need = editor->getInspector().content.idealHeight();
                 check ((float) need <= (820.0f - 44.0f) * 0.97f, "the panel fits without scrolling at 1280x820 (" + String (need) + " px)");
@@ -553,6 +564,38 @@ struct Runner : private Timer
                 check (m.spaceSample (0) != nullptr, "and A, which had none, too");
                 render (30, *proc);
                 check (m.grainsInUse() > 0, "dropped sound: grains sound");
+                {
+                    // ---- robustness (guide §6): host bypass = silence, even with the input bus on
+                    for (int ch = 0; ch < buf.getNumChannels(); ++ch)
+                        for (int i = 0; i < buf.getNumSamples(); ++i) buf.setSample (ch, i, 0.5f);
+                    proc->processBlockBypassed (buf, midi);
+                    check (! (buf.getMagnitude (0, buf.getNumSamples()) > 0.0f), "host bypass: silence (the input is not passed on)");
+                    // ---- a mono output with a stereo input: the downmix on channel 0, nothing on channel 1
+                    auto layout = proc->getBusesLayout();
+                    auto mono = layout;
+                    mono.outputBuses.getReference (0) = AudioChannelSet::mono();
+                    if (! mono.inputBuses.isEmpty()) mono.inputBuses.getReference (0) = AudioChannelSet::stereo();
+                    proc->releaseResources();
+                    const bool ok = proc->setBusesLayout (mono);
+                    proc->prepareToPlay (48000, 512);
+                    double e0 = 0, e1 = 0;
+                    for (int b = 0; b < 30; ++b)
+                    {
+                        buf.clear();
+                        proc->processBlock (buf, midi);
+                        e0 += buf.getRMSLevel (0, 0, buf.getNumSamples());
+                        e1 += buf.getRMSLevel (1, 0, buf.getNumSamples());
+                    }
+                    check (ok && e0 > 0.0 && ! (e1 > 0.0), "mono output, stereo input: sound on channel 0 only (out " + String (proc->getTotalNumOutputChannels()) + ", in " + String (proc->getTotalNumInputChannels()) + ", rms " + String (e0, 3) + " / " + String (e1, 3) + ")");
+                    proc->releaseResources();
+                    proc->setBusesLayout (layout);
+                    proc->prepareToPlay (48000, 512);
+                    // ---- SAMPLING recorder used before prepare(): returns at once (it used to loop for ever)
+                    SampleRecorder fresh;
+                    float x[64] = {};
+                    fresh.process (x, x, 64);
+                    check (true, "SampleRecorder::process before prepare returns");
+                }
                 m.deleteAllSamples();
                 render (30, *proc);
                 field.tickMarks();
@@ -561,6 +604,38 @@ struct Runner : private Timer
                 ++step; return;
             }
             case 13:
+            {
+                // ---- a file whose header claims hours (a FLAC saying 9 h) is refused with a toast, not allocated
+                broken = dir.getChildFile ("broken_header.flac");
+                {
+                    AudioBuffer<float> b (1, 4410);
+                    b.clear();
+                    std::unique_ptr<OutputStream> os = std::make_unique<FileOutputStream> (broken);
+                    auto w = FlacAudioFormat().createWriterFor (os, AudioFormatWriterOptions {}.withSampleRate (44100).withNumChannels (1).withBitsPerSample (16));
+                    if (w != nullptr) w->writeFromAudioSampleBuffer (b, 0, b.getNumSamples());
+                }
+                MemoryBlock bytes;
+                broken.loadFileAsData (bytes);
+                auto* d = static_cast<uint8*> (bytes.getData());
+                brokenIsFlac = bytes.getSize() > 26 && std::memcmp (d, "fLaC", 4) == 0 && (d[4] & 0x7f) == 0;   // STREAMINFO first
+                if (brokenIsFlac)
+                {
+                    // STREAMINFO total samples: the low 4 bits of byte 21 and bytes 22-25 (big-endian)
+                    const uint32 total = 1500000000u;
+                    d[21] = (uint8) (d[21] & 0xf0);
+                    for (int i = 0; i < 4; ++i) d[22 + i] = (uint8) (total >> (24 - 8 * i));
+                    broken.replaceWithData (bytes.getData(), bytes.getSize());
+                }
+                toasts.last = {};
+                m.importAudioFiles ({ broken });
+                ++step; return;
+            }
+            case 14:
+                if (! waitFor (! m.isLoading() && toasts.last.contains ("Too long"), "long file refused")) return;
+                check (brokenIsFlac && m.library.empty() && toasts.last.contains ("Too long"),
+                       "a header claiming hours is refused (" + toasts.last + ")");
+                ++step; return;
+            case 15:
                 render (4, *proc);
                 if (! waitFor (true, "")) return;
                 finish();

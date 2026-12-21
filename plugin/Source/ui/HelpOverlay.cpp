@@ -36,7 +36,7 @@ THE BOXES (key, colour: X | Y)
 - Each grain draws a thin line on the field where it reads the sound (Grain marks, in SETTINGS).
 
 SOUNDS AND REGIONS
-- The Sample menu (SPACE card) chooses the sound of the active space from the library. Stereo files are played as mono. Under it: Load Sample(s); delete (click twice) removes the sample shown from the library (a space that used it takes the next one); delete all (click twice) empties the library. The files on disk are never touched.
+- The Sample menu (SPACE card) chooses the sound of the active space from the library. Stereo files are played as mono; files longer than 30 minutes are not loaded. Under it: Load Sample(s); delete (click twice) removes the sample shown from the library (a space that used it takes the next one); delete all (click twice) empties the library. The files on disk are never touched.
 - Region (Start / End): the part of the sound the active space uses. Drag the handles to set the start and the end (a click outside the band moves the nearest one there), drag the band to move both; Full or a double-click goes back to the whole sound. Under it: In, Dur and Out in seconds. Grains wrap inside the region.
 
 PITCH GRID
@@ -56,7 +56,7 @@ SETTINGS & SESSIONS, TOP BAR
 - new session (click twice): the boxes back to their starting places, whole sounds, both spaces on; the samples and the menu are kept. reset to default (click twice): the settings back to default (backgrounds, guides, grain marks, pitch grids, master Vol, both spaces on); boxes, samples and sessions are kept.
 - Background A and B change the colour of each half (B is a little darker by default, so the two spaces read apart); Guides (G) shows or hides the waveform, the pitch grid, the names and the placeholder text; Grain marks shows or hides the grain lines.
 - The plugin state saved by your DAW includes the boxes, the regions and the sample paths, which are reloaded automatically.
-- Top bar: Play / Stop; CPU load and grains sounding; L/R meters in dBFS with peak values (red above 0 dB, click to reset); master Vol; Rec WAV records the master output (24-bit stereo) to Music/GrainBox until you press Stop Rec.
+- Top bar: Play / Stop; CPU load and grains sounding; L/R meters in dBFS with peak values (red above 0 dB, click to reset); master Vol; Rec WAV records the master output (24-bit stereo) to Music/GrainBox until you press Stop Rec (if nothing played meanwhile, no file is kept).
 - Standalone app: Options only has the audio settings; use Session to save and load.
 
 SHORTCUTS

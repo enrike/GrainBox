@@ -90,8 +90,11 @@ void GrainBoxProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& mi
         dst.scale = ixi::clampScale ((int) std::lround (src.scale->load (relaxed)));
     }
 
+    // the output channels come from the output bus, not the buffer (it has max (in, out) channels): a mono output
+    // with a stereo input gets the mono downmix on channel 0, the one the host hears (guide §6)
+    const int numOut = jlimit (1, 2, std::min (buffer.getNumChannels(), getTotalNumOutputChannels()));
     float* L = buffer.getWritePointer (0);
-    float* R = buffer.getNumChannels() > 1 ? buffer.getWritePointer (1) : nullptr;
+    float* R = numOut > 1 ? buffer.getWritePointer (1) : nullptr;
     if (R != nullptr)
         engine.process (L, R, n, p);
     else
@@ -136,11 +139,12 @@ bool GrainBoxProcessor::startRecording (File& fileOut, String& error)
         threadedWriter = std::move (tw);
     }
     recordedSamples = 0;
+    recordFile = fileOut;
     recording = true;
     return true;
 }
 
-void GrainBoxProcessor::stopRecording()
+bool GrainBoxProcessor::stopRecording()
 {
     recording = false;
     std::unique_ptr<AudioFormatWriter::ThreadedWriter> old;
@@ -148,7 +152,11 @@ void GrainBoxProcessor::stopRecording()
         const SpinLock::ScopedLockType lock (writerLock);
         old = std::move (threadedWriter);
     }
+    if (old == nullptr) return false;
     old.reset();   // flushes and closes the file
+    if (recordedSamples.load() > 0) return true;
+    recordFile.deleteFile();   // nothing was written: only a header (JUCE's is ~100 bytes, not 44)
+    return false;
 }
 
 double GrainBoxProcessor::recordingSeconds() const { return (double) recordedSamples.load() / currentSampleRate; }

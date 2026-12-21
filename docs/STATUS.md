@@ -47,6 +47,11 @@ Native (JUCE) port of grainBox (ixi software, 2004, SuperCollider 3).
   (after the Cents fix, PR #2), packages for Linux, macOS (unsigned) and Windows. The tag build's macOS job first
   found no GitHub runner (capacity) and was cancelled; re-running the failed jobs passed and made the Release.
 
+- After v0.1.0 (on `next`, local): the robustness fixes from Slicer's code review (decision 26): host bypass =
+  silence, output channels from the output bus, empty Rec WAV deleted, long / huge files refused and loaded in
+  chunks, SAMPLING recorder safe before prepare, the guide's newer `IxiUiKit.h`; new robustness tests; ASan + UBSan
+  and TSan runs.
+
 ## Open
 
 - Design decisions (§6 of `docs/DESIGN-REVIEW.md`): written in the guide (merged: ixi-juce-guide PR #21, main e24aa7e); the other apps'
