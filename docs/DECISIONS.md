@@ -116,6 +116,12 @@ the choice made here is marked *(chosen in the session)*, so the owner can chang
   - Not needed here: host gestures on a cancelled drag (the field ends them on a lost mouse-up and in its
     destructor); master gain as one vector multiply (GrainBox's is part of its per-sample mixing loop).
 
+- **(27) Numbered pitch references with the grid Off: exception** (owner, 2026-12-22). The shared rule (SpinDrum,
+  guide §3: at least 3 numbered pitch references in view in every grid mode, step chosen by the Pitch Range) is met
+  here with Cents (labels every 2 … 12 st, the axis is a fixed −36 … +12 st) and Scale (0, −12, −24, −36); Harmonic
+  numbers h1, h2, h4… With the grid **Off nothing is drawn**: the Red box's axis is a playback rate, not a pitch
+  range, and Off means a free rate (decision 23).
+
 ## Checklist of shared features (guide §12)
 
 | Feature | Here |
@@ -135,7 +141,7 @@ the choice made here is marked *(chosen in the session)*, so the owner can chang
 | Sample library row, chooser filters in both cases | used |
 | Several selected items take a new sound | **not applicable**: boxes have no sound; a space's Sample menu sets that space's sound |
 | Region (Start / End) | used (`ixi/ui/RegionEditor.h`, as Lauki), one per space (decision 10) |
-| Pitch grid | **adapted** (decision 23): one per space, on the Red box's linear rate axis; no Vertical Pitch Range (the axis is −2 … +2) |
+| Pitch grid | **adapted** (decision 23): one per space, on the Red box's linear rate axis; no Vertical Pitch Range (the axis is −2 … +2); no numbered references with the grid Off (decision 27) |
 | SETTINGS card | used: Session rows, Background (**adapted**: one swatch per space, decision 24), Hide Guides, Grain marks switch; no pitch range; the Grid row is in the SPACE card (per space) |
 | Sessions | used |
 | Standalone (Options, maximise, start size, reopens with its state) | used |
