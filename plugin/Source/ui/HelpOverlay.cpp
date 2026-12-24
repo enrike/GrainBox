@@ -58,6 +58,7 @@ SETTINGS & SESSIONS, TOP BAR
 - Background A and B change the colour of each half (B is a little darker by default, so the two spaces read apart); Guides (G) shows or hides the waveform, the pitch grid, the names and the placeholder text; Grain marks shows or hides the grain lines.
 - The plugin state saved by your DAW includes the boxes, the regions and the sample paths, which are reloaded automatically.
 - Top bar: Play / Stop; CPU load and grains sounding; L/R meters in dBFS with peak values (red above 0 dB, click to reset); master Vol; Rec WAV records the master output (24-bit stereo) to Music/GrainBox until you press Stop Rec (if nothing played meanwhile, no file is kept).
+- Full Screen (or V / F11) leaves only the field, to play live, project or film it: the keys, menus, Help and messages go on working, the guides stay (G). Esc, V or F11 come back (the first Esc does not stop the sound); moving the pointer to the top shows Exit Full Screen. In a plugin the field fills the plugin's window. Not saved: GrainBox always opens with its controls.
 - Standalone app: Options only has the audio settings; use Session to save and load.
 
 SHORTCUTS
@@ -68,8 +69,9 @@ Arrows (+Shift) ....... Move the selected boxes (a Red box on a grid: to the nex
 Ctrl / Cmd + A ........ Select the boxes of the active space
 Right click ........... Space on / off
 G ..................... Show / hide guides
+V / F11 ............... Full screen (only the field) on / off
 R ..................... Sampling on / off
-Esc ................... Close this help / stop (Play off)
+Esc ................... Close this help / leave full screen / stop (Play off)
 H / ? ................. This help
 
 grainBox 0.1 Beta was made by ixi software in 2004 with SuperCollider 3; this is its JUCE version, by www.ixi-audio.net.

@@ -133,6 +133,15 @@ the choice made here is marked *(chosen in the session)*, so the owner can chang
     −28.2 / −14.0, −11.6, −9.7, −10.4 dBFS. Without the gain the sound fell 14, 26, 28, 18 dB per pass and was
     silent by the third. Normalising each recording to −1 dBFS peak was tried (not kept): within 1.3 dB over four
     passes; it is not what the other apps do.
+- **(29) Full screen** (guide §3 / §12, from Circles; owner, 2026-12-24). "Full Screen" after Hide Panel (hidden when the
+  bar has no room), keys V and F11 in and out: only the field, the top bar and the panel hidden (Help, toasts, menus
+  and keys go on). Esc closes the help first, then leaves full screen without stopping, and only the next one stops.
+  A toast on entering; "Exit Full Screen" at the top right while the pointer is within 60 px of the top and no
+  button is down (a press on the button itself keeps it). Not saved. The Standalone uses
+  `Desktop::setKioskModeComponent` on its window (JUCE then drops the title bar and restores the bounds on leaving);
+  the maximise button's bounds are not recorded meanwhile; the app leaves kiosk mode in `shutdown()` before the
+  window stores its position. In a plugin the field fills the plugin's window. Tried under Xvfb + openbox: V →
+  1600 x 1000 at 0,0 with no title bar; Esc and F11 → back to 1288 x 854 at 159,76.
 
 ## Checklist of shared features (guide §12)
 
@@ -143,6 +152,7 @@ the choice made here is marked *(chosen in the session)*, so the owner can chang
 | Palette, fonts, buttons, cards, no bold in the panel | used (`IxiUiKit.h`) |
 | Top bar | used; the engine badge shows CPU % and grains in use |
 | Side panel in cards, scroll, Hide Panel | used |
+| Full screen (V, F11) | used (decision 29) |
 | Field is the whole window, normalised positions | used; **adapted**: the field is split in two halves A | B (decision 2); positions are normalised per half; no distances, so no height units |
 | Toasts | used |
 | ConfirmButton "Sure?" | used (delete, delete all, new session, reset to default) |
@@ -183,6 +193,11 @@ the choice made here is marked *(chosen in the session)*, so the owner can chang
   when the plugin's UI asks for a resize while it is being built): UBSan stops the host test there. The script
   compiles the host test's `juce_audio_processors.cpp` again with `-fno-sanitize=bool`; the plugin keeps every
   check. Worth a script in the guide's templates and a line in §10.
+- **Full screen in JUCE** (decision 29; the guide says "not tried yet"): `Desktop::setKioskModeComponent (window, false)`
+  works on the standalone's `StandaloneFilterWindow` (Linux, openbox): JUCE hides the title bar and restores the
+  window's bounds when kiosk mode ends. Two extra steps: do not record the maximise bounds while in full screen, and
+  call `setKioskModeComponent (nullptr)` in the app's `shutdown()`, because `~StandaloneFilterWindow` stores
+  `windowX` / `windowY` (it would store 0,0). The editor leaves it in its destructor too.
 - **`templates/scripts/tsan-build.sh` reports "0" without running a JUCE target**: it runs `$BUILD/$BIN`, but a
   `juce_add_console_app` target is built in `$BUILD/<target>_artefacts/RelWithDebInfo/<target>`, so the run fails
   ("not found", hidden by `|| true`) and the count reads 0. Here the binary was run by hand under Xvfb with the same

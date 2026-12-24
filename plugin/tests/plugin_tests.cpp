@@ -229,6 +229,41 @@ struct Runner : private Timer
                 snapshot ("editor_noguides.png");
                 editor->keyPressed (KeyPress ('g', {}, 'g'));
                 check (m.guidesVisible, "G shows them again");
+                // ---- full screen (guide §3): only the field; V / F11 / Esc; the first Esc keeps the sound
+                {
+                    auto& bar = editor->getTopBar();
+                    check (bar.fullScreenButtonShown(), "Full Screen button in the top bar at 1280 px");
+                    editor->keyPressed (KeyPress ('v', {}, 'v'));
+                    check (editor->isFullScreen() && ! bar.isVisible() && ! editor->getInspector().isVisible()
+                               && field.getBounds() == editor->getLocalBounds(),
+                           "V: full screen, only the field (" + field.getBounds().toString() + ")");
+                    check (editor->getToast().isVisible() && editor->getToast().text.startsWith ("Full screen"), "a toast says how to come back");
+                    editor->updateExitButton ({ editor->getWidth() / 2, 400 }, false);
+                    check (! editor->exitButtonShown(), "Exit Full Screen hidden with the pointer away from the top");
+                    editor->updateExitButton ({ editor->getWidth() / 2, 30 }, false);
+                    check (editor->exitButtonShown(), "shown with the pointer within 60 px of the top");
+                    snapshot ("editor_fullscreen.png");
+                    editor->updateExitButton ({ editor->getWidth() / 2, 30 }, true);
+                    check (! editor->exitButtonShown(), "hidden while something is dragged");
+                    editor->keyPressed (KeyPress ('h', {}, 'h'));
+                    check (editor->getHelp().isVisible() && editor->getHelp().getBounds() == editor->getLocalBounds(), "Help works in full screen");
+                    editor->keyPressed (KeyPress (KeyPress::escapeKey));
+                    check (! editor->getHelp().isVisible() && editor->isFullScreen(), "Esc closes the help first");
+                    editor->keyPressed (KeyPress (KeyPress::escapeKey));
+                    check (! editor->isFullScreen() && m.isPlaying() && bar.isVisible() && editor->getInspector().isVisible()
+                               && field.getY() == 44 && field.getRight() < editor->getInspector().getX(),
+                           "Esc leaves full screen, the sound goes on, the bar and the panel are back");
+                    editor->keyPressed (KeyPress (KeyPress::F11Key));
+                    check (editor->isFullScreen(), "F11: full screen");
+                    editor->keyPressed (KeyPress (KeyPress::F11Key));
+                    check (! editor->isFullScreen(), "F11 again: back");
+                    editor->keyPressed (KeyPress ('v', {}, 'v'));
+                    editor->keyPressed (KeyPress ('v', {}, 'v'));
+                    check (! editor->isFullScreen() && ! editor->exitButtonShown(), "V again: back");
+                    editor->setSize (900, 600);
+                    check (! bar.fullScreenButtonShown(), "the Full Screen button hides when the bar has no room");
+                    editor->setSize (1280, 820);
+                }
                 editor->keyPressed (KeyPress ('h', {}, 'h'));
                 check (editor->getHelp().isVisible(), "H opens the help");
                 snapshot ("help.png");

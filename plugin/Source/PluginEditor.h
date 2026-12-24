@@ -40,6 +40,13 @@ public:
     ixi::Toast& getToast() { return toastView; }
     void openFiles (const juce::Array<juce::File>& files, int targetSpace = -1);
 
+    // full screen (guide §3): only the field; V / F11 in and out, Esc out (not saved)
+    void setFullScreen (bool on);
+    bool isFullScreen() const { return fullScreen; }
+    /** The "Exit Full Screen" button shows while the pointer is within 60 px of the top and nothing is dragged. */
+    void updateExitButton (juce::Point<int> mouse, bool buttonDown);
+    bool exitButtonShown() const { return exitFullBtn.isVisible(); }
+
 private:
     void timerCallback() override;
     void toast (const juce::String& s) override { toastView.show (s); toastView.toFront (false); }
@@ -61,7 +68,8 @@ private:
     std::unique_ptr<juce::FileChooser> chooser;
     juce::File lastSessionDir = juce::File::getSpecialLocation (juce::File::userDocumentsDirectory);
 
-    bool inspectorVisible = true, dragging = false, focusedOnce = false;
+    ixi::ui::StyledButton exitFullBtn { "Exit Full Screen", ixi::ui::StyledButton::normal(), 12.0f };
+    bool inspectorVisible = true, dragging = false, focusedOnce = false, fullScreen = false;
     int dragSpace = -1;                 // the half under a file drag
     bool spaceDown = false;
 

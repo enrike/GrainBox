@@ -13,12 +13,16 @@ GrainBoxEditor::GrainBoxEditor (GrainBoxProcessor& p)
     addAndMakeVisible (topBar);
     addAndMakeVisible (field);
     addAndMakeVisible (inspector);
+    addChildComponent (exitFullBtn);
+    exitFullBtn.setTooltip ("Back to the top bar and the panel (Esc, V or F11)");
+    exitFullBtn.onClick = [this] { setFullScreen (false); };
     addChildComponent (help);
     addChildComponent (toastView);
     toastView.relayout = [this] { toastView.placeIn (field.getBounds()); };
 
     topBar.onHelp = [this] { help.setVisible (! help.isVisible()); if (help.isVisible()) help.toFront (false); };
     topBar.onToggleInspector = [this] { toggleInspector(); };
+    topBar.onFullScreen = [this] { setFullScreen (true); };
     auto& c = inspector.content;
     c.onToggleGuides = [this] { toggleGuides(); };
     c.onLoadSamples = [this] { chooseSamples(); };
@@ -42,6 +46,7 @@ GrainBoxEditor::GrainBoxEditor (GrainBoxProcessor& p)
 
 GrainBoxEditor::~GrainBoxEditor()
 {
+    setFullScreen (false);
     proc.model.removeListener (this);
     setLookAndFeel (nullptr);
 }
@@ -77,6 +82,14 @@ void GrainBoxEditor::fileDragMove (const StringArray&, int x, int y)
 void GrainBoxEditor::resized()
 {
     auto r = getLocalBounds();
+    exitFullBtn.setBounds (getWidth() - 14 - 128, 10, 128, 26);
+    if (fullScreen)
+    {
+        field.setBounds (r);
+        help.setBounds (r);
+        if (toastView.isVisible()) toastView.placeIn (field.getBounds());
+        return;
+    }
     topBar.setBounds (r.removeFromTop (44));
     if (inspectorVisible)
     {
@@ -97,6 +110,38 @@ void GrainBoxEditor::toggleInspector()
     resized();
 }
 
+void GrainBoxEditor::setFullScreen (bool on)
+{
+    if (on == fullScreen) return;
+    fullScreen = on;
+    topBar.setVisible (! on);
+    inspector.setVisible (! on && inspectorVisible);
+    if (! on) exitFullBtn.setVisible (false);
+    // the standalone takes the whole screen; in a plugin the window is the host's, the field just fills it
+    if (proc.wrapperType == AudioProcessor::wrapperType_Standalone)
+        if (auto* window = findParentComponentOfClass<ResizableWindow>())
+        {
+            auto& desktop = Desktop::getInstance();
+            if (on) desktop.setKioskModeComponent (window, false);
+            else if (desktop.getKioskModeComponent() == window) desktop.setKioskModeComponent (nullptr, false);
+        }
+    resized();
+    if (on) proc.model.notifyToast (String::fromUTF8 ("Full screen \xc2\xb7 Esc or V: back"));
+    grabKeyboardFocus();
+}
+
+void GrainBoxEditor::updateExitButton (Point<int> mouse, bool buttonDown)
+{
+    // a press on the button itself keeps it (it clicks on release); any other drag hides it
+    const bool show = fullScreen && ! help.isVisible() && getLocalBounds().contains (mouse) && mouse.y < 60
+                      && (! buttonDown || exitFullBtn.isMouseButtonDown());
+    if (show != exitFullBtn.isVisible())
+    {
+        exitFullBtn.setVisible (show);
+        if (show) exitFullBtn.toFront (false);
+    }
+}
+
 void GrainBoxEditor::toggleGuides()
 {
     proc.model.guidesVisible = ! proc.model.guidesVisible;
@@ -108,7 +153,8 @@ void GrainBoxEditor::timerCallback()
 {
     topBar.tick();
     inspector.content.tick();
-    maximise.remember (*this);
+    if (! fullScreen) maximise.remember (*this);   // not the full-screen bounds (guide §3)
+    else updateExitButton (getMouseXYRelative(), ModifierKeys::currentModifiers.isAnyMouseButtonDown());
     keyStateChanged (false);
     if (! focusedOnce && isShowing())   // once: the keys work without clicking first
     {
@@ -131,6 +177,7 @@ bool GrainBoxEditor::keyPressed (const KeyPress& k)
     if (k == KeyPress::escapeKey)
     {
         if (help.isVisible()) { help.setVisible (false); return true; }
+        if (fullScreen) { setFullScreen (false); return true; }   // the first Esc only leaves: the sound goes on
         unfocusAllComponents();
         model.setPlaying (false);      // every sound fades out (as Space)
         topBar.tick();
@@ -138,6 +185,7 @@ bool GrainBoxEditor::keyPressed (const KeyPress& k)
     }
     if (dynamic_cast<TextEditor*> (Component::getCurrentlyFocusedComponent()) != nullptr && ! help.isVisible()) return false;
     const juce_wchar ch = CharacterFunctions::toLowerCase (k.getTextCharacter());
+    if (k.isKeyCode (KeyPress::F11Key) && ! mods.isAnyModifierKeyDown()) { setFullScreen (! fullScreen); return true; }
     if (help.isVisible())
     {
         if (ch == 'h' || ch == '?') { help.setVisible (false); return true; }
@@ -175,6 +223,7 @@ bool GrainBoxEditor::keyPressed (const KeyPress& k)
     {
         case 'h': case '?': help.setVisible (true); help.toFront (false); return true;
         case 'g': toggleGuides(); return true;
+        case 'v': setFullScreen (! fullScreen); return true;
         case 'r': model.toggleRecorder(); return true;
         default: break;
     }

@@ -78,6 +78,8 @@ public:
 
     void shutdown() override
     {
+        // leave full screen first: the window stores its position when it is destroyed
+        juce::Desktop::getInstance().setKioskModeComponent (nullptr, false);
         pluginHolder = nullptr;
         mainWindow = nullptr;
         appProperties.saveIfNeeded();
