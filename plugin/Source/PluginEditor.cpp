@@ -29,6 +29,7 @@ GrainBoxEditor::GrainBoxEditor (GrainBoxProcessor& p)
     c.onLoadSamples = [this] { chooseSamples(); };
     c.onSaveSession = [this] { saveSession(); };
     c.onImportSession = [this] { importSession(); };
+    c.onLoadImage = [this] { chooseImage(); };
     proc.model.addListener (this);
 
     setWantsKeyboardFocus (true);
@@ -69,8 +70,8 @@ void GrainBoxEditor::paintOverChildren (Graphics& g)
     }
     g.setColour (ixi::ui::slate900);
     g.setFont (ixi::ui::sans (18.0f));
-    g.drawText (dragSpace >= 0 ? "Drop audio files (space " + String (grainbox::kSpaceNames[dragSpace]) + ") or .json sessions"
-                               : String ("Drop audio files or .json sessions"), getLocalBounds(), Justification::centred);
+    g.drawText (dragSpace >= 0 ? "Drop audio files or an image (space " + String (grainbox::kSpaceNames[dragSpace]) + ") or .json sessions"
+                               : String ("Drop audio files, an image or .json sessions"), getLocalBounds(), Justification::centred);
 }
 
 void GrainBoxEditor::fileDragMove (const StringArray&, int x, int y)
@@ -243,7 +244,7 @@ bool GrainBoxEditor::keyPressed (const KeyPress& k)
 bool GrainBoxEditor::isInterestedInFileDrag (const StringArray& files)
 {
     for (auto& f : files)
-        if (File (f).hasFileExtension ("json;wav;mp3;ogg;flac;aiff;aif;m4a;aac;opus;webm") || File (f).isDirectory()) return true;
+        if (File (f).hasFileExtension ("json;wav;mp3;ogg;flac;aiff;aif;m4a;aac;opus;webm;png;jpg;jpeg") || File (f).isDirectory()) return true;
     return false;
 }
 
@@ -271,8 +272,16 @@ void GrainBoxEditor::openFiles (const Array<File>& files, int targetSpace)
     String firstKey;
     StringArray skipped;
     int count = 0;
+    bool imageDone = false;
     for (auto& f : files)
     {
+        if (f.hasFileExtension ("png;jpg;jpeg"))
+        {
+            // a picture is the background of the half it was dropped on (decision 31); one per drop
+            if (! imageDone) model.loadImageFile (targetSpace >= 0 ? targetSpace : model.activeSpace, f);
+            imageDone = true;
+            continue;
+        }
         if (! f.hasFileExtension ("json")) { audio.add (f); continue; }
         const auto parsed = JSON::parse (f.loadFileAsString());
         if (! model.store.isSessionObject (parsed)) { skipped.add (f.getFileName()); continue; }
@@ -306,6 +315,20 @@ void GrainBoxEditor::chooseSamples()
                           [safe] (const FileChooser& fc)
                           {
                               if (safe != nullptr && ! fc.getResults().isEmpty()) safe->proc.model.importAudioFiles (fc.getResults());
+                          });
+}
+
+void GrainBoxEditor::chooseImage()
+{
+    chooser = std::make_unique<FileChooser> ("Background image for space " + String (grainbox::kSpaceNames[proc.model.activeSpace]),
+                                             File::getSpecialLocation (File::userPicturesDirectory),
+                                             "*.png;*.jpg;*.jpeg;*.PNG;*.JPG;*.JPEG");
+    SafePointer<GrainBoxEditor> safe (this);
+    const int space = proc.model.activeSpace;
+    chooser->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles,
+                          [safe, space] (const FileChooser& fc)
+                          {
+                              if (safe != nullptr && fc.getResult() != File()) safe->proc.model.loadImageFile (space, fc.getResult());
                           });
 }
 

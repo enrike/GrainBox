@@ -108,6 +108,27 @@ public:
     std::set<int> selected;                                    // box keys (both spaces)
     int activeSpace = 0;
     std::array<juce::Colour, NUM_SPACES> background { DEFAULT_BACKGROUND[0], DEFAULT_BACKGROUND[1] };
+
+    // background image (guide §3 "Background image"), one per space (decision 31): only seen, never controls the sound.
+    // Sessions carry a reduced copy (`data`, a data URL), not a path; the plugin state keeps each image once by `id`.
+    struct SpaceImage
+    {
+        juce::String name, id, data;   // file name, hash of the data, data URL
+        float amount = 0.35f;          // mixed with the background colour, 0 … 1
+        bool crop = false;             // Fit: Stretch (default) | Crop
+        juce::Image image;             // decoded from `data`
+        bool has() const { return image.isValid(); }
+    };
+    static constexpr float DEFAULT_IMAGE_AMOUNT = 0.35f;
+    std::array<SpaceImage, NUM_SPACES> images;
+    /** A PNG or JPG for a space: false (and a toast; the image there stays) when it cannot be read. */
+    bool loadImageFile (int space, const juce::File& file);
+    void removeImage (int space);
+    void setImageAmount (int space, float amount);
+    void setImageCrop (int space, bool crop);
+    /** The data URL of an image: up to 1600 px, JPEG 0.82 (PNG when transparent), about 600 000 characters at most. */
+    static juce::String imageToDataUrl (const juce::Image&);
+    static juce::Image dataUrlToImage (const juce::String&);
     bool guidesVisible = true;
     bool grainMarks = true;
     // cards that fold (guide §3): SAMPLING, SESSIONS, SETTINGS; the first time only SETTINGS is open. Plugin state only.

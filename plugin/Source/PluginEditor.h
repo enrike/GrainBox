@@ -53,6 +53,7 @@ private:
     void toggleInspector();
     void toggleGuides();
     void chooseSamples();
+    void chooseImage();
     void saveSession();
     void importSession();
 

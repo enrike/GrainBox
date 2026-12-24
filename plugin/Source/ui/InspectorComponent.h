@@ -59,6 +59,7 @@ public:
     int idealHeight() const { return contentHeight; }
     std::function<void()> onToggleGuides, onLoadSamples, onSaveSession, onImportSession;
     std::function<void()> onHeightChanged;   // a card was folded or opened
+    std::function<void()> onLoadImage;       // the active space's background image (decision 31)
 
     // cards that fold (guide §3): a click on the title line
     void setCardOpen (int card, bool open);
@@ -70,6 +71,11 @@ public:
     bool sessionsBadgeShown() const { return sessionsBadge.isVisible(); }
     bool samplingControlsShown() const { return recSourceBox.isVisible(); }
     ixi::ui::ConfirmButton resetBtn { "reset to default", ixi::ui::StyledButton::danger(), 10.0f };
+    // background image of the active space (guide §3, decision 31)
+    ixi::ui::StyledButton imageBtn { "Load Image", ixi::ui::StyledButton::normal(), 10.0f },
+                          imageX { ixi::ui::u8 (IXI_TIMES), ixi::ui::StyledButton::danger(), 12.0f };
+    juce::Slider imageAmount { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };
+    ixi::ui::SegmentedToggle imageFit { "Stretch", "Crop", ixi::ui::slate800 };
 
     void paint (juce::Graphics&) override;
     void resized() override;
@@ -140,8 +146,10 @@ private:
     ixi::ui::Badge sessionsBadge;
     std::array<juce::Rectangle<int>, Model::NumFoldCards> foldLines;
     std::array<bool, Model::NumFoldCards> laidOutOpen {};
+    bool laidOutImage = false;   // the Amount and Fit rows show with an image
     void relayoutIfFoldsChanged();
-    Txt bgLbl;
+    Txt bgLbl, imageLbl, amountLbl, fitLbl;
+    Txt amountVal { ixi::ui::mono (10.0f), ixi::ui::slate700, juce::Justification::centredRight };
     Btn guidesBtn { "Hide Guides (G)", Btn::normal(), 11.0f };
     ToggleRow marksRow { juce::Colour (0xff2563eb) };
 

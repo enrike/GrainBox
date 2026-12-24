@@ -60,6 +60,7 @@ SESSIONS, SETTINGS, TOP BAR
 - The plugin state saved by your DAW includes the boxes, the regions and the sample paths, which are reloaded automatically.
 - Top bar: Play / Stop; CPU load and grains sounding; L/R meters in dBFS with peak values (red above 0 dB, click to reset); master Vol; Rec WAV records the master output (24-bit stereo) to Music/GrainBox until you press Stop Rec (if nothing played meanwhile, no file is kept).
 - Full Screen (or V / F11) leaves only the field, to play live, project or film it: the keys, menus, Help and messages go on working, the guides stay (G). Esc, V or F11 come back (the first Esc does not stop the sound); moving the pointer to the top shows Exit Full Screen. In a plugin the field fills the plugin's window. Not saved: GrainBox always opens with its controls.
+- Image A / B (SETTINGS) puts a picture of yours behind the active space's half: a score, a graphic score, a map or a photo to play over (PNG or JPG; you can also drop it on a half). Amount mixes it with the background colour; Fit stretches it to the half (each box stays on the same point of the picture) or crops it keeping its proportions. It is only seen, never changes the sound; G hides the guides, not the picture. Sessions keep a copy of it, so they open whole on another computer. reset to default removes it.
 - Standalone app: Options only has the audio settings; use Session to save and load.
 
 SHORTCUTS

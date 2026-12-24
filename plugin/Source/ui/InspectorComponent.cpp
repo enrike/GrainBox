@@ -239,6 +239,21 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     guidesBtn.setTooltip ("Show or hide the waveforms, the pitch grids, the space names and the hints on the field (G)");
     guidesBtn.onClick = [this] { if (onToggleGuides) onToggleGuides(); };
     add ({ &bgLbl, &guidesBtn });
+    // the active space's background image: a score, a graphic score, a map, a photo to play over (decision 31)
+    imageBtn.setTooltip ("A picture behind the active space's half (PNG or JPG): a score, a graphic score, a map or a photo to play over. "
+                         "It is only seen, it does not change the sound. You can also drop it on the half");
+    imageBtn.onClick = [this] { if (onLoadImage) onLoadImage(); };
+    imageX.setTooltip ("Remove the image");
+    imageX.onClick = [this] { model.removeImage (model.activeSpace); };
+    amountLbl.setText ("Amount");
+    imageAmount.setRange (0.0, 100.0, 1.0);
+    imageAmount.setDoubleClickReturnValue (true, Model::DEFAULT_IMAGE_AMOUNT * 100.0);
+    imageAmount.setTooltip ("How much of the image is mixed with the background colour (double-click: 35 %)");
+    imageAmount.onValueChange = [this] { if (! updating) model.setImageAmount (model.activeSpace, (float) imageAmount.getValue() / 100.0f); };
+    fitLbl.setText ("Fit");
+    // Stretch: the image takes the half's shape, each box stays on the same point of it. Crop: it keeps its proportions
+    imageFit.onChange = [this] (bool crop) { if (! updating) model.setImageCrop (model.activeSpace, crop); };
+    add ({ &imageLbl, &imageBtn, &imageX, &amountLbl, &imageAmount, &amountVal, &fitLbl, &imageFit });
     initRow (marksRow, "Grain marks", "Each grain draws a thin line on the field where it reads the sound");
     marksRow.seg.onChange = [this] (bool on) { if (! updating) { model.grainMarks = on; model.notifySettings(); } };
 
@@ -340,6 +355,18 @@ void InspectorContent::syncFromModel()
     spaceBadge.set ("SPACE " + String (kSpaceNames[s]) + (on ? "" : " OFF"), on ? Badge::Tone::info : Badge::Tone::neutral);
     spaceBadge.setTooltip (s == 0 ? "The left half of the field" : "The right half of the field");
     onRow.seg.setState (on);
+    {
+        // the active space's image rows (decision 31)
+        const auto& im = model.images[(size_t) s];
+        imageLbl.setText ("Image " + String (kSpaceNames[s]));
+        String name = im.has() ? im.name : String ("Load Image");
+        if (name.length() > 22) name = name.substring (0, 21) + u8 (IXI_ELLIPSIS);
+        imageBtn.setButtonText (name);
+        imageAmount.setValue (im.amount * 100.0, dontSendNotification);
+        amountVal.setText (String (roundToInt (im.amount * 100.0f)) + " %");
+        imageFit.setState (im.crop);
+        if (im.has() != laidOutImage) { laidOutImage = im.has(); resized(); if (onHeightChanged) onHeightChanged(); }
+    }
 
     int sampleIdx = -1;
     for (size_t i = 0; i < model.library.size(); ++i) if (model.library[i]->id == model.spaceSampleId[(size_t) s]) sampleIdx = (int) i;
@@ -601,7 +628,9 @@ void InspectorContent::resized()
     foldHead (Model::FoldSettings, settingsHead);
     y += 14;
     const bool settingsOpen = isCardOpen (Model::FoldSettings);
-    showAll ({ &bgLbl, &bgBtn[0], &bgBtn[1], &guidesBtn, &marksRow.name, &marksRow.seg, &resetBtn }, settingsOpen);
+    showAll ({ &bgLbl, &bgBtn[0], &bgBtn[1], &guidesBtn, &marksRow.name, &marksRow.seg, &resetBtn, &imageLbl, &imageBtn }, settingsOpen);
+    if (! settingsOpen)
+        for (auto* c : std::initializer_list<Component*> { &imageX, &amountLbl, &imageAmount, &amountVal, &fitLbl, &imageFit }) c->setVisible (false);
     if (settingsOpen)
     {
     y += 6;
@@ -613,6 +642,28 @@ void InspectorContent::resized()
         bgBtn[1].setBounds (ix + 98, y + 2, 26, btnH - 4);
         guidesBtn.setBounds (ix + iw - half, y, half, btnH);
         y += btnH;
+    }
+    {
+        // Image A / B: Load Image (or its name) and x; with an image, Amount and Fit (guide §3)
+        const bool has = model.images[(size_t) model.activeSpace].has();
+        laidOutImage = has;
+        y += 4;
+        imageLbl.setBounds (ix, y, 66, 22);
+        imageX.setVisible (has);
+        if (has) imageX.setBounds (ix + iw - 22, y, 22, 22);
+        imageBtn.setBounds (ix + 68, y, iw - 68 - (has ? 28 : 0), 22);
+        y += 22;
+        for (auto* c : std::initializer_list<Component*> { &amountLbl, &imageAmount, &amountVal, &fitLbl, &imageFit }) c->setVisible (has);
+        if (has)
+        {
+            y += 6;
+            labelled (amountLbl, imageAmount, &amountVal, 66, 44, 20);
+            y += 6;
+            fitLbl.setBounds (ix, y, 66, 20);
+            const int fw = imageFit.getIdealWidth();
+            imageFit.setBounds (ix + iw - fw, y, fw, 20);
+            y += 20;
+        }
     }
     sep();
     y -= 2;

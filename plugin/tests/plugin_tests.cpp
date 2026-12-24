@@ -270,6 +270,78 @@ struct Runner : private Timer
                     check (! bar.fullScreenButtonShown(), "the Full Screen button hides when the bar has no room");
                     editor->setSize (1280, 820);
                 }
+                // ---- background image (guide §3, decision 31): one per space, only seen
+                {
+                    auto picture = [this] (const String& name, int w, int h, bool noise)
+                    {
+                        Image img (Image::RGB, w, h, true);
+                        Random rnd (7);
+                        for (int y = 0; y < h; ++y)
+                            for (int x = 0; x < w; ++x)
+                                img.setPixelAt (x, y, noise ? Colour ((uint8) rnd.nextInt (256), (uint8) rnd.nextInt (256), (uint8) rnd.nextInt (256))
+                                                            : (x < w / 2 ? Colour (0xffd01818) : Colour (0xff1830d0)));
+                        auto f = dir.getChildFile (name);
+                        f.deleteFile();
+                        FileOutputStream os (f);
+                        PNGImageFormat().writeImageToStream (img, os);
+                        return f;
+                    };
+                    const File png = picture ("score.png", 800, 400, false);
+                    auto pixel = [&field] (Point<float> p)
+                    {
+                        const auto img = field.createComponentSnapshot (field.getLocalBounds(), true, 1.0f);
+                        return img.getPixelAt (roundToInt (p.x), roundToInt (p.y));
+                    };
+                    const auto h0 = field.halfBounds (0);
+                    const Point<float> spot (h0.getX() + h0.getWidth() * 0.1f, h0.getBottom() - 6.0f);   // red part, no box, no guide
+                    const Colour before = pixel (spot);
+                    check (m.loadImageFile (0, png), "a PNG loads as space A's image");
+                    const auto& imA = m.images[0];
+                    check (imA.has() && imA.name == "score.png" && near (imA.amount, 0.35f) && ! imA.crop && imA.data.startsWith ("data:image/jpeg;base64,"),
+                           "Amount 35 %, Stretch, a JPEG copy (opaque)");
+                    const Colour mixed = pixel (spot);
+                    check (mixed != before && mixed.getRed() > mixed.getBlue() + 40,
+                           "the field shows it mixed with the colour (" + before.toString() + " -> " + mixed.toString() + ")");
+                    check (! m.images[1].has() && pixel ({ field.halfBounds (1).getX() + 20.0f, field.halfBounds (1).getBottom() - 6.0f })
+                                                    == Colour (DEFAULT_BACKGROUND[1]), "space B keeps its colour");
+                    check (insp.imageBtn.getButtonText() == "score.png" && insp.imageAmount.isVisible() && insp.imageX.isVisible(),
+                           "SETTINGS: the image's name, Amount and Fit, x");
+                    snapshot ("editor_image@2x.png", 2.0f);
+                    m.setImageAmount (0, 0.0f);
+                    check (pixel (spot) == before, "Amount 0: only the colour");
+                    m.setImageAmount (0, 1.0f);
+                    const Colour full = pixel (spot);
+                    check (full.getRed() > 190 && full.getBlue() < 60, "Amount 100 %: the image (" + full.toString() + ")");
+                    m.setImageCrop (0, true);
+                    check (m.images[0].crop, "Fit: Crop");
+                    m.guidesVisible = false; m.notifySettings();
+                    check (pixel (spot).getRed() > 150, "G hides the guides, not the image");
+                    m.guidesVisible = true; m.notifySettings();
+                    // a session carries a copy
+                    const var json = m.toSessionJson();
+                    check (json["spaces"][0]["image"]["data"].toString() == m.images[0].data && json["spaces"][0]["image"]["fit"] == var ("crop"),
+                           "the session carries the image (data, amount, fit)");
+                    m.removeImage (0);
+                    check (! m.images[0].has() && ! insp.imageAmount.isVisible() && insp.imageBtn.getButtonText() == "Load Image", "x removes it");
+                    m.applySessionJson (json, {});
+                    check (m.images[0].has() && m.images[0].crop && near (m.images[0].amount, 1.0f), "loading the session brings it back");
+                    // unreadable: a toast, the image stays
+                    const File bad = dir.getChildFile ("bad.png");
+                    bad.replaceWithText ("not an image");
+                    check (! m.loadImageFile (0, bad) && m.images[0].has() && toasts.last.contains ("Cannot read"), "an unreadable file: toast, the image stays");
+                    // dropped on the right half: B's
+                    editor->openFiles ({ png }, 1);
+                    check (m.images[1].has(), "an image dropped on a half is that space's");
+                    // a big noisy photo is made smaller until it fits
+                    const File big = picture ("photo.png", 2400, 1800, true);
+                    const bool bigOk = m.loadImageFile (1, big);
+                    check (bigOk && m.images[1].data.length() <= 600000
+                               && std::max (m.images[1].image.getWidth(), m.images[1].image.getHeight()) <= 1600,
+                           "a big photo: at most 1600 px and 600 000 characters (" + String (m.images[1].image.getWidth()) + " px, "
+                               + String (m.images[1].data.length()) + ")");
+                    m.resetToDefault();
+                    check (! m.images[0].has() && ! m.images[1].has(), "reset to default removes them");
+                }
                 editor->keyPressed (KeyPress ('h', {}, 'h'));
                 check (editor->getHelp().isVisible(), "H opens the help");
                 snapshot ("help.png");
@@ -492,12 +564,19 @@ struct Runner : private Timer
                 m.moveBoxes ({ { boxKey (1, 0), { 0.3f, 0.7f } } });
                 m.setActiveSpace (1);
                 m.setRecGainDb (RecSource::Input2, -3.5f);
+                m.loadImageFile (1, dir.getChildFile ("score.png"));
                 editor->getInspector().content.setCardOpen (Model::FoldSampling, true);
                 editor->getInspector().content.setCardOpen (Model::FoldSettings, false);
                 m.setRecGainDb (RecSource::InputPlusOutput, 9.0f);
                 proc->getStateInformation (state);
                 proc2 = std::make_unique<GrainBoxProcessor>();
                 proc2->prepareToPlay (44100, 256);
+                {
+                    // the image is in the state once, by id, not inside the session strings
+                    const auto vt = m.toValueTree();
+                    check (vt["images"].toString().contains (m.images[1].id) && ! vt["session"].toString().contains ("base64")
+                               && ! vt["sessions"].toString().contains ("base64"), "state: each image once, by id");
+                }
                 proc2->setStateInformation (state.getData(), (int) state.getSize());
                 ++step; return;
             }
@@ -518,6 +597,8 @@ struct Runner : private Timer
                        "state: the SAMPLING Gain of each source");
                 check (m2.cardOpen[Model::FoldSampling] && ! m2.cardOpen[Model::FoldSessions] && ! m2.cardOpen[Model::FoldSettings],
                        "state: the folding cards as they were left");
+                check (m2.images[1].has() && m2.images[1].id == m.images[1].id && ! m2.images[0].has(), "state: B's background image");
+                m.removeImage (1);
                 editor->getInspector().content.setCardOpen (Model::FoldSampling, false);
                 editor->getInspector().content.setCardOpen (Model::FoldSettings, true);
                 m.setRecGainDb (RecSource::Input2, 0.0f);

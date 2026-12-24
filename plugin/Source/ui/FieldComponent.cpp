@@ -98,29 +98,46 @@ void FieldComponent::timerCallback()
 // ---------------------------------------------------------------- painting
 void FieldComponent::paintGuides (Graphics& g)
 {
+    // one cached layer: colour, image, guides (guide §3), at the display's scale
+    const float scale = std::max (1.0f, g.getInternalContext().getPhysicalPixelScaleFactor());
     String key;
-    key << getWidth() << "x" << getHeight() << "|" << (int) model.guidesVisible << "|" << model.activeSpace << "|" << (int) model.isLoading();
+    key << getWidth() << "x" << getHeight() << "@" << scale << "|" << (int) model.guidesVisible << "|" << model.activeSpace << "|" << (int) model.isLoading();
     for (int s = 0; s < NUM_SPACES; ++s)
     {
         const auto [cs, ce] = model.region (s);
         key << "|" << model.spaceSampleId[(size_t) s] << ":" << model.spaceSampleName (s) << ":" << cs << ":" << ce << ":" << (int) model.isSpaceOn (s)
             << ":" << model.background[(size_t) s].toString() << ":" << (int) model.pitchGrid (s) << ":" << model.scaleIndex (s);
+        const auto& im = model.images[(size_t) s];
+        key << ":" << im.id << ":" << im.amount << ":" << (int) im.crop;
     }
     if (! guides.isValid() || key != guidesKey)
     {
         guidesKey = key;
-        guides = Image (Image::RGB, std::max (1, getWidth()), std::max (1, getHeight()), false);
+        guidesScale = scale;
+        guides = Image (Image::RGB, std::max (1, roundToInt (getWidth() * scale)), std::max (1, roundToInt (getHeight() * scale)), false);
         Graphics gg (guides);
+        gg.addTransform (AffineTransform::scale (scale));
         for (int s = 0; s < NUM_SPACES; ++s)
         {
+            const auto half = halfBounds (s);
             gg.setColour (model.background[(size_t) s]);
-            gg.fillRect (halfBounds (s));
+            gg.fillRect (half);
+            // the space's image over its colour, mixed by Amount; Stretch keeps each box on the same point of it
+            if (const auto& im = model.images[(size_t) s]; im.has() && im.amount > 0.0f)
+            {
+                Graphics::ScopedSaveState ss (gg);
+                gg.reduceClipRegion (half.toNearestInt());
+                gg.setOpacity (im.amount);
+                gg.setImageResamplingQuality (Graphics::highResamplingQuality);
+                gg.drawImage (im.image, half, im.crop ? RectanglePlacement::fillDestination : RectanglePlacement::stretchToFit);
+            }
             paintHalfGuides (gg, s);
         }
         gg.setColour (SEPARATOR);
         gg.fillRect (halfBounds (0).getRight(), 0.0f, 1.0f, (float) getHeight());
     }
-    g.drawImageAt (guides, 0, 0);
+    if (guidesScale > 1.0f) g.drawImageTransformed (guides, AffineTransform::scale (1.0f / guidesScale));
+    else g.drawImageAt (guides, 0, 0);
 }
 
 void FieldComponent::paintHalfGuides (Graphics& g, int s)

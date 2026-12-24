@@ -772,6 +772,16 @@ var Model::toSessionJson() const
         }
         o->setProperty ("boxes", boxes);
         o->setProperty ("backgroundColor", colourToHex (background[(size_t) s]));
+        if (const auto& im = images[(size_t) s]; im.has())
+        {
+            auto io = std::make_unique<DynamicObject>();
+            io->setProperty ("name", im.name);
+            io->setProperty ("id", im.id);
+            io->setProperty ("amount", r4 (im.amount));
+            io->setProperty ("fit", im.crop ? "crop" : "stretch");
+            io->setProperty ("data", im.data);
+            o->setProperty ("image", var (io.release()));
+        }
         o->setProperty ("pitchGrid", ixi::kPitchGridIds[(int) pitchGrid (s)]);
         o->setProperty ("scale", ixi::kScales[scaleIndex (s)].id);
         spaces.add (var (o.release()));
@@ -784,6 +794,91 @@ var Model::toSessionJson() const
     return var (root.release());
 }
 
+// ---------------------------------------------------------------- background image (decision 31)
+String Model::imageToDataUrl (const Image& src)
+{
+    if (! src.isValid()) return {};
+    // transparent pixels need PNG; JPEG otherwise (smaller)
+    bool transparent = false;
+    if (src.hasAlphaChannel())
+    {
+        const Image::BitmapData bd (src, Image::BitmapData::readOnly);
+        for (int y = 0; y < bd.height && ! transparent; y += 2)
+            for (int x = 0; x < bd.width; x += 2)
+                if (bd.getPixelColour (x, y).getAlpha() < 255) { transparent = true; break; }
+    }
+    int side = std::min (1600, std::max (src.getWidth(), src.getHeight()));
+    for (;;)
+    {
+        const float k = (float) side / (float) std::max (src.getWidth(), src.getHeight());
+        const Image img = k < 1.0f ? src.rescaled (std::max (1, roundToInt (src.getWidth() * k)), std::max (1, roundToInt (src.getHeight() * k)),
+                                                    Graphics::highResamplingQuality)
+                                   : src;
+        MemoryOutputStream mo;
+        bool ok;
+        if (transparent) { PNGImageFormat png; ok = png.writeImageToStream (img, mo); }
+        else { JPEGImageFormat jpg; jpg.setQuality (0.82f); ok = jpg.writeImageToStream (img.convertedToFormat (Image::RGB), mo); }
+        if (! ok) return {};
+        String url = String (transparent ? "data:image/png;base64," : "data:image/jpeg;base64,") + Base64::toBase64 (mo.getData(), mo.getDataSize());
+        if (url.length() <= 600000 || side <= 64) return url;
+        side = (int) (side * 0.8f);   // smaller until it fits
+    }
+}
+
+Image Model::dataUrlToImage (const String& url)
+{
+    const int comma = url.indexOfChar (',');
+    if (! url.startsWith ("data:image/") || comma < 0) return {};
+    MemoryOutputStream mo;
+    if (! Base64::convertFromBase64 (mo, url.substring (comma + 1))) return {};
+    return ImageFileFormat::loadFrom (mo.getData(), mo.getDataSize());
+}
+
+static String imageId (const String& data) { return String::toHexString (data.hashCode64()); }
+
+bool Model::loadImageFile (int space, const File& file)
+{
+    if (! isPositiveAndBelow (space, NUM_SPACES)) return false;
+    const Image src = file.hasFileExtension ("png;jpg;jpeg") ? ImageFileFormat::loadFrom (file) : Image();
+    const String data = imageToDataUrl (src);
+    const Image img = dataUrlToImage (data);
+    if (! img.isValid())
+    {
+        notifyToast ("Cannot read the image " + file.getFileName() + (images[(size_t) space].has() ? ": the one there stays." : "."));
+        return false;
+    }
+    auto& im = images[(size_t) space];
+    if (! im.has()) { im.amount = DEFAULT_IMAGE_AMOUNT; im.crop = false; }
+    im.name = file.getFileName();
+    im.data = data;
+    im.id = imageId (data);
+    im.image = img;
+    notifySettings();
+    notifyToast ("Space " + String (kSpaceNames[space]) + " image: " + im.name + ".");
+    return true;
+}
+
+void Model::removeImage (int space)
+{
+    if (! isPositiveAndBelow (space, NUM_SPACES)) return;
+    images[(size_t) space] = {};
+    notifySettings();
+}
+
+void Model::setImageAmount (int space, float amount)
+{
+    if (! isPositiveAndBelow (space, NUM_SPACES)) return;
+    images[(size_t) space].amount = jlimit (0.0f, 1.0f, amount);
+    notifySettings();
+}
+
+void Model::setImageCrop (int space, bool crop)
+{
+    if (! isPositiveAndBelow (space, NUM_SPACES)) return;
+    images[(size_t) space].crop = crop;
+    notifySettings();
+}
+
 void Model::applyLook (const var& g)
 {
     // v0.1.0 sessions had one field colour (top level) for both halves; now each space has its own (decision 24)
@@ -793,6 +888,22 @@ void Model::applyLook (const var& g)
         const var sp = spacesVar.isArray() && s < spacesVar.size() ? spacesVar[s] : var();
         const String hex = sp["backgroundColor"].isString() ? sp["backgroundColor"].toString() : g["backgroundColor"].toString();
         background[(size_t) s] = hexToColour (hex, DEFAULT_BACKGROUND[s]);
+        // the space's image: decoded again only when it is another one
+        const var iv = sp["image"];
+        auto& im = images[(size_t) s];
+        const String data = iv["data"].toString();
+        if (! iv.isObject() || data.isEmpty()) { im = {}; continue; }
+        const String id = iv["id"].isString() ? iv["id"].toString() : imageId (data);
+        if (id != im.id || ! im.has())
+        {
+            im.image = dataUrlToImage (data);
+            if (! im.has()) { im = {}; continue; }
+        }
+        im.name = iv["name"].toString();
+        im.id = id;
+        im.data = data;
+        im.amount = (float) num (iv["amount"], 0.0, 1.0, DEFAULT_IMAGE_AMOUNT);
+        im.crop = iv["fit"].toString() == "crop";
     }
     guidesVisible = g["guides"].isVoid() || (bool) g["guides"];
     grainMarks = g["grainMarks"].isVoid() || (bool) g["grainMarks"];
@@ -944,6 +1055,7 @@ void Model::resetToDefault()
         setParam (pitchGridId (s), 0.0f);
         setParam (scaleId (s), (float) ixi::kDefaultScale);
         background[(size_t) s] = DEFAULT_BACKGROUND[s];
+        images[(size_t) s] = {};
     }
     guidesVisible = true;
     grainMarks = true;
@@ -965,12 +1077,58 @@ ValueTree Model::toValueTree() const
         v.setProperty ("recGain_" + String (kRecSourceIds[i]), recGainDb ((RecSource) i), nullptr);
     v.setProperty ("session", JSON::toString (toSessionJson(), true), nullptr);
     store.toState (v);
+    // each background image once in the state, by its id, however many sessions of the list use it (guide §3)
+    auto pool = std::make_unique<DynamicObject>();
+    auto strip = [&pool] (var session)
+    {
+        if (const auto* spaces = session["spaces"].getArray())
+            for (auto& sp : *spaces)
+                if (auto* io = sp["image"].getDynamicObject(); io != nullptr && io->getProperty ("data").toString().isNotEmpty())
+                {
+                    const String id = io->getProperty ("id").toString();
+                    if (! pool->hasProperty (id)) pool->setProperty (id, io->getProperty ("data"));
+                    io->removeProperty ("data");
+                }
+    };
+    {
+        const var current = JSON::parse (v["session"].toString());
+        strip (current);
+        v.setProperty ("session", JSON::toString (current, true), nullptr);
+        const var list = JSON::parse (v["sessions"].toString());
+        if (const auto* items = list.getArray())
+            for (auto& item : *items) strip (item["data"]);
+        v.setProperty ("sessions", JSON::toString (list, true), nullptr);
+    }
+    if (! pool->getProperties().isEmpty()) v.setProperty ("images", JSON::toString (var (pool.release()), true), nullptr);
     return v;
 }
 
-void Model::fromValueTree (const ValueTree& v)
+// puts the pooled image data back into the sessions of a plugin state
+static void restoreImageData (ValueTree& v)
 {
-    if (! v.hasType ("MODEL")) return;
+    const var pool = JSON::parse (v["images"].toString());
+    if (! pool.isObject()) return;
+    auto fill = [&pool] (var session)
+    {
+        if (const auto* spaces = session["spaces"].getArray())
+            for (auto& sp : *spaces)
+                if (auto* io = sp["image"].getDynamicObject(); io != nullptr && ! io->hasProperty ("data"))
+                    io->setProperty ("data", pool[Identifier (io->getProperty ("id").toString())]);
+    };
+    const var current = JSON::parse (v["session"].toString());
+    fill (current);
+    v.setProperty ("session", JSON::toString (current, true), nullptr);
+    const var list = JSON::parse (v["sessions"].toString());
+    if (const auto* items = list.getArray())
+        for (auto& item : *items) fill (item["data"]);
+    if (v.hasProperty ("sessions")) v.setProperty ("sessions", JSON::toString (list, true), nullptr);
+}
+
+void Model::fromValueTree (const ValueTree& state)
+{
+    if (! state.hasType ("MODEL")) return;
+    ValueTree v = state.createCopy();
+    restoreImageData (v);
     if (! isRecorderActive())
     {
         const String id = v.getProperty ("recSource", kRecSourceIds[(int) RecSource::Input12]).toString();

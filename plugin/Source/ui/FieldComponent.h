@@ -65,6 +65,7 @@ private:
 
     Model& model;
     juce::Image guides;
+    float guidesScale = 1.0f;   // the layer is drawn at the display's scale
     juce::String guidesKey;
 
     struct Mark { int space; float pos, dur, amp; double t0; };

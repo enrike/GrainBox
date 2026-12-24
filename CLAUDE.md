@@ -53,7 +53,9 @@
 - No Vertical Pitch Range: the Red box sets a playback rate −2 … +2 as the original (decision 6). The pitch Grid is
   one per space, in the SPACE card (for the active space), on that rate axis (decision 23). With the grid Off no pitch
   references are drawn (decision 27: exception to the "3 numbered references" rule).
-- Background: one swatch per space, A | B (B darker by default), stored per space in sessions (decision 24).
+- Background: one swatch per space, A | B (B darker by default), stored per space in sessions (decision 24). The
+  background image is one per space too (Image A / B acts on the active space), and `new session` keeps it, as it
+  keeps the colours (decision 31).
 - No BOX card: the field's tooltip and drag label show a box's values (decision 12).
 - No trigger flash / ring: the grain marks on the waveform are the feedback (guide §12 adaptation).
 - Play / Stop button in the top bar and Space as in Slicer / StockSynth (GrainBox starts stopped); Esc also stops.

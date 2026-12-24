@@ -155,6 +155,19 @@ the choice made here is marked *(chosen in the session)*, so the owner can chang
   `openSettings`), not in sessions; reset to default does not change them. R samples with the card closed and does
   not open it. `new session` stays in SESSIONS (row 2, left); `reset to default` is the last row of SETTINGS, on the
   right. With every card open the panel still fits at 1280 x 820.
+- **(31) Background image, one per space** (guide §3 SETTINGS 4 "Background image", from Circles; owner, 2026-12-24:
+  "one per space", like the background colour, decision 24). A picture of the user's behind a half of the field: a
+  score, a graphic score, a map or a photo to play over; only seen, never controls the sound. SETTINGS rows act on the
+  active space: **Image A / B** (`Load Image` or the file's name, cut with …; `×` removes it), and with an image
+  **Amount** (0 … 100 %, starts at 35 %, double-click 35 %) and **Fit** (Stretch default | Crop). A PNG / JPG dropped
+  on a half is that half's image (one per drop). Drawn once into the field's cached layer (colour, image, guides; the
+  layer is now at the display's scale), clipped to its half, under the guides; `G` hides the guides, not the image;
+  seen in full screen. Sessions carry a copy per space, `image: { name, id, amount, fit, data }` (data URL: JPEG 0.82,
+  PNG when transparent, up to 1600 px and about 600 000 characters, made smaller until it fits); switching sessions
+  decodes an image only when its `id` changes. The plugin state keeps each image once in `images` (by id) and the
+  sessions there without `data`. An unreadable file: a toast, the image there stays. `reset to default` removes
+  both; **`new session` keeps them**, as it keeps GrainBox's background colours and other settings (DESIGN §6; the
+  guide says new session removes it "like the background colour").
 
 ## Checklist of shared features (guide §12)
 
@@ -166,6 +179,7 @@ the choice made here is marked *(chosen in the session)*, so the owner can chang
 | Top bar | used; the engine badge shows CPU % and grains in use |
 | Side panel in cards, scroll, Hide Panel | used; SAMPLING, SESSIONS, SETTINGS fold (decision 30) |
 | Full screen (V, F11) | used (decision 29) |
+| Background image (Image, Amount, Fit; dropped; copy in the session) | **adapted** (decision 31): one per space, kept by new session |
 | Field is the whole window, normalised positions | used; **adapted**: the field is split in two halves A | B (decision 2); positions are normalised per half; no distances, so no height units |
 | Toasts | used |
 | ConfirmButton "Sure?" | used (delete, delete all, new session, reset to default) |

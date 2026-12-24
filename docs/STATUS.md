@@ -58,6 +58,8 @@ Native (JUCE) port of grainBox (ixi software, 2004, SuperCollider 3).
   the field fills the window in a plugin; tests.
 - **Cards that fold** (guide §3 / §5, decision 30): SETTINGS & SESSIONS split into SESSIONS and SETTINGS; SAMPLING,
   SESSIONS and SETTINGS fold on their title line, kept in the plugin state; tests.
+- **Background image** (guide §3, decision 31): one per space (Image A / B, Amount, Fit in SETTINGS; dropped on a
+  half), a copy in the sessions, each image once in the plugin state; help; tests.
 
 ## Open
 
