@@ -592,7 +592,7 @@ void InspectorContent::resized()
         labelled (recSourceLbl, recSourceBox, nullptr, 52, 0, 22);
         y += 6;
         labelled (recGainLbl, recGain, &recGainVal, 52, 50, 20);
-        y += 6;
+        y += 1;   // sliders in a row are closer (guide §3 "Side panel measures")
         labelled (recStartLbl, recThreshold, &recStartVal, 52, 50, 20);
         y += 6;
         recBtn.setBounds (ix, y, iw, 26);

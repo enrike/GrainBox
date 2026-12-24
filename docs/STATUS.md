@@ -61,6 +61,10 @@ Native (JUCE) port of grainBox (ixi software, 2004, SuperCollider 3).
 - **Background image** (guide §3, decision 31): one per space (Image A / B, Amount, Fit in SETTINGS; dropped on a
   half), a copy in the sessions, each image once in the plugin state; help; tests.
 
+- **Guide: 3ed4656** (the guide commit GrainBox is up to date with, guide §1 "Stay in sync"). Sliders in a row 1 px
+  apart (SAMPLING Gain / Start at); "The common line comes first" in `CLAUDE.md`. Not done yet: the presets
+  (`session-presets`, with the guide's new `SessionStore.h` / `SessionRow.h`).
+
 ## Open
 
 - Design decisions (§6 of `docs/DESIGN-REVIEW.md`): written in the guide (merged: ixi-juce-guide PR #21, main e24aa7e); the other apps'
