@@ -675,6 +675,12 @@ void Model::setRecThresholdDb (float db)
     notifyRecorder();
 }
 
+void Model::setRecGainDb (RecSource s, float db)
+{
+    recorder.gainDb[jlimit (0, kNumRecSources - 1, (int) s)] = jlimit (kRecGainMinDb, kRecGainMaxDb, db);
+    notifyRecorder();
+}
+
 void Model::toggleRecorder()
 {
     if (isRecorderActive()) stopRecorder(); else startRecorder();
@@ -952,6 +958,8 @@ ValueTree Model::toValueTree() const
     ValueTree v ("MODEL");
     v.setProperty ("recSource", kRecSourceIds[(int) recSource()], nullptr);
     v.setProperty ("recThreshold", recThresholdDb(), nullptr);
+    for (int i = 0; i < kNumRecSources; ++i)
+        v.setProperty ("recGain_" + String (kRecSourceIds[i]), recGainDb ((RecSource) i), nullptr);
     v.setProperty ("session", JSON::toString (toSessionJson(), true), nullptr);
     store.toState (v);
     return v;
@@ -966,6 +974,9 @@ void Model::fromValueTree (const ValueTree& v)
         for (int i = 0; i < kNumRecSources; ++i) if (id == kRecSourceIds[i]) recorder.source = i;
     }
     recorder.thresholdDb = jlimit (kRecThresholdOff, 0.0f, (float) (double) v.getProperty ("recThreshold", kRecThresholdOff));
+    for (int i = 0; i < kNumRecSources; ++i)
+        recorder.gainDb[i] = jlimit (kRecGainMinDb, kRecGainMaxDb,
+                                     (float) (double) v.getProperty ("recGain_" + String (kRecSourceIds[i]), defaultRecGainDb (i)));
     notifyRecorder();
     store.fromState (v);
     notifySessions();

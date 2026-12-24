@@ -51,6 +51,8 @@ Native (JUCE) port of grainBox (ixi software, 2004, SuperCollider 3).
   silence, output channels from the output bus, empty Rec WAV deleted, long / huge files refused and loaded in
   chunks, SAMPLING recorder safe before prepare, the guide's newer `IxiUiKit.h`; new robustness tests; ASan + UBSan
   and TSan runs.
+- SAMPLING **Gain** per source (guide §6, decision 28): -24 … +24 dB, GrainBox output sources +14.1 dB by default (the
+  measured loss), saved in the plugin state; tests for the defaults, the gain on the meter, the ramp and the state.
 
 ## Open
 

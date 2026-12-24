@@ -450,6 +450,8 @@ struct Runner : private Timer
                 m.setSpaceOn (1, true);
                 m.moveBoxes ({ { boxKey (1, 0), { 0.3f, 0.7f } } });
                 m.setActiveSpace (1);
+                m.setRecGainDb (RecSource::Input2, -3.5f);
+                m.setRecGainDb (RecSource::InputPlusOutput, 9.0f);
                 proc->getStateInformation (state);
                 proc2 = std::make_unique<GrainBoxProcessor>();
                 proc2->prepareToPlay (44100, 256);
@@ -468,6 +470,11 @@ struct Runner : private Timer
                 check (m2.isPlaying() && m2.isSpaceOn (1), "state: play, B on");
                 check (m2.background[1] == Colour (0xff223344) && m2.background[0] == DEFAULT_BACKGROUND[0], "state: the backgrounds");
                 check (m2.pitchGrid (1) == ixi::PitchGrid::Scale && m2.scaleIndex (1) == 1, "state: B's pitch grid");
+                check (near (m2.recGainDb (RecSource::Input2), -3.5f) && near (m2.recGainDb (RecSource::InputPlusOutput), 9.0f)
+                           && near (m2.recGainDb (RecSource::Output), kRecOutputLossDb) && near (m2.recGainDb (RecSource::Input1), 0.0f),
+                       "state: the SAMPLING Gain of each source");
+                m.setRecGainDb (RecSource::Input2, 0.0f);
+                m.setRecGainDb (RecSource::InputPlusOutput, kRecOutputLossDb);
                 check (m2.activeSpace == 1, "state: the active space");
                 check (m2.store.sessions.count ("grainbox-test.json") == 1, "state: the session menu");
                 check (m2.spaceSample (0) != nullptr && m2.spaceSample (0)->name == "amiu"
@@ -514,6 +521,18 @@ struct Runner : private Timer
                 check (m.library.back()->name == "rec-001", "recording rec-001 in the library");
                 check (m.spaceSample (0) != nullptr && m.spaceSample (0)->name == "rec-001", "and in the active space (A)");
                 check (m.library.back()->duration > 0.9, "about 1 s long (" + String (m.library.back()->duration, 2) + ")");
+                {
+                    // SAMPLING Gain: with the default boxes the output's recording keeps the sound's level (within 2 dB)
+                    auto rmsDb = [] (const SampleItem& it)
+                    {
+                        double e = 0;
+                        for (float v : it.data->mono) e += (double) v * v;
+                        return 20.0 * std::log10 (std::max (1e-12, std::sqrt (e / (double) std::max<size_t> (1, it.data->mono.size()))));
+                    };
+                    const double a = rmsDb (*m.library[0]), b = rmsDb (*m.library.back());
+                    check (std::abs (a - b) < 2.0, "the output sampled at the default Gain keeps the sound's level ("
+                                                       + String (a, 1) + " / " + String (b, 1) + " dBFS)");
+                }
                 // ---- Rec WAV
                 File out;
                 String err;
@@ -595,6 +614,30 @@ struct Runner : private Timer
                     float x[64] = {};
                     fresh.process (x, x, 64);
                     check (true, "SampleRecorder::process before prepare returns");
+                    // ---- SAMPLING Gain (guide §6): defaults, applied before the meter, ramped when it changes
+                    check (near (fresh.gainDb[0].load(), 0.0f) && near (fresh.gainDb[1].load(), 0.0f) && near (fresh.gainDb[2].load(), 0.0f)
+                               && near (fresh.gainDb[3].load(), kRecOutputLossDb) && near (fresh.gainDb[4].load(), kRecOutputLossDb),
+                           "SAMPLING Gain defaults: inputs 0 dB, GrainBox output sources +" + String (kRecOutputLossDb, 1) + " dB");
+                    fresh.prepare (48000, 64);
+                    fresh.source = (int) RecSource::Output;
+                    fresh.gainDb[(int) RecSource::Output] = 6.0f;
+                    std::fill (std::begin (x), std::end (x), 0.1f);
+                    float pl = 0, pr = 0;
+                    fresh.process (x, x, 64);
+                    fresh.takePeaks (pl, pr);
+                    check (near (pl, 0.1f * Decibels::decibelsToGain (6.0f)) && near (pr, pl), "Gain +6 dB on the meter (" + String (pl, 4) + ")");
+                    fresh.gainDb[(int) RecSource::Output] = -6.0f;
+                    fresh.process (x, x, 64);
+                    fresh.takePeaks (pl, pr);
+                    check (pl < 0.1f * Decibels::decibelsToGain (6.0f) && pl > 0.1f, "a Gain change is ramped over the block (" + String (pl, 4) + ")");
+                    fresh.process (x, x, 64);
+                    fresh.takePeaks (pl, pr);
+                    check (near (pl, 0.1f * Decibels::decibelsToGain (-6.0f)), "then the new Gain, -6 dB (" + String (pl, 4) + ")");
+                    fresh.gainDb[(int) RecSource::Input1] = 0.0f;
+                    fresh.source = (int) RecSource::Input1;
+                    fresh.process (x, x, 64);
+                    fresh.takePeaks (pl, pr);
+                    check (pl < 1e-6f, "one Gain per source: Input 1 has no input here, silence");
                 }
                 m.deleteAllSamples();
                 render (30, *proc);

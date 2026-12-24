@@ -24,6 +24,7 @@ void SampleRecorder::prepare (double sr, int maxBlock)
     preRoll.clear();
     preRollPos = preRollLen = 0;
     inputFrames = 0;
+    lastGain = -1.0f;
 }
 
 bool SampleRecorder::sourceIsStereo (RecSource s) const
@@ -52,6 +53,12 @@ void SampleRecorder::process (const float* outL, const float* outR, int n)
     const bool stereo = st == (int) State::Idle ? sourceIsStereo (src) : recChannels.load() == 2;
     const float* in0 = inScratch.getReadPointer (0);
     const float* in1 = inScratch.getReadPointer (numIn >= 2 ? 1 : 0);
+    // the source's Gain, ramped over the block when it changes (no clicks while moving the slider)
+    const float target = Decibels::decibelsToGain (jlimit (kRecGainMinDb, kRecGainMaxDb,
+                                                           gainDb[(int) src].load (std::memory_order_relaxed)));
+    const float g0 = lastGain < 0.0f ? target : lastGain;
+    const float gStep = (target - g0) / (float) n;
+    lastGain = target;
 
     for (int off = 0; off < n; off += cap)
     {
@@ -74,6 +81,8 @@ void SampleRecorder::process (const float* outL, const float* outR, int n)
                 case RecSource::Output:          l = outL[k]; r = outR[k]; break;
                 case RecSource::InputPlusOutput: l = a + outL[k]; r = b + outR[k]; break;
             }
+            const float g = g0 + gStep * (float) (k + 1);
+            l *= g; r *= g;
             s0[i] = l; s1[i] = r;
             p0 = std::max (p0, std::abs (l));
             p1 = std::max (p1, std::abs (r));

@@ -120,7 +120,7 @@ closed and when rendering offline. Two `GrainSpace`s, summed into the master.
 - Sample library (loading on a thread pool), the sample of each space, regions; delete / delete all as the guide
   (a space whose sample is deleted takes the next one, or none).
 - SAMPLING (`SampleRecorder` from SpinDrum / Lauki): a recording goes into the library and becomes the **active
-  space's** sound. Sessions (`SessionStore` template), toasts.
+  space's** sound. Gain per source before the meter and Start at (decision 28). Sessions (`SessionStore` template), toasts.
 
 **Top bar** (template): GrainBox + v0.1.0 + the ixi logo, which is the link to the site (guide §3); **Play / Stop** (Space); master box (badge
 "CPU 12 % · 24 grains", L/R meters, Vol); Rec WAV; Help; Hide Panel (panel icon + text, as every app).

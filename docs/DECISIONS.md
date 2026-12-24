@@ -121,6 +121,18 @@ the choice made here is marked *(chosen in the session)*, so the owner can chang
   here with Cents (labels every 2 … 12 st, the axis is a fixed −36 … +12 st) and Scale (0, −12, −24, −36); Harmonic
   numbers h1, h2, h4… With the grid **Off nothing is drawn**: the Red box's axis is a playback rate, not a pitch
   range, and Off means a free rate (decision 23).
+- **(28) SAMPLING Gain per source** (guide §6, from Circles; owner: "do what the others do", 2026-12-24). A **Gain**
+  slider under Source, -24 … +24 dB, step 0.1, double-click = default, one value per source (plugin state
+  `recGain_<source id>`), applied before the meter and Start at, ramped over a block when it changes. Defaults: 0 dB
+  for the inputs, **+14.1 dB** for "GrainBox output" and "Input + GrainBox output": the loss measured with the
+  default boxes and master (sound "amiu", rms −14.0 dBFS; the recording of its output, −28.1 dBFS). With it the
+  first resampling comes back at the sound's level (−14.0 → −14.0 dBFS).
+  - The guide's check (sample the output four times in a row, within 1 dB) **does not hold in GrainBox, whatever the
+    gain**: the grains read a narrow zone of the sound (Centre ± 3 %), so each pass's level is the level of what
+    happens to be there in the last recording. Measured (3 runs of 4 passes, default Gain): −14.0, −11.6, −26.2,
+    −28.2 / −14.0, −11.6, −9.7, −10.4 dBFS. Without the gain the sound fell 14, 26, 28, 18 dB per pass and was
+    silent by the third. Normalising each recording to −1 dBFS peak was tried (not kept): within 1.3 dB over four
+    passes; it is not what the other apps do.
 
 ## Checklist of shared features (guide §12)
 
@@ -147,7 +159,7 @@ the choice made here is marked *(chosen in the session)*, so the owner can chang
 | Standalone (Options, maximise, start size, reopens with its state) | used |
 | JACK on Linux | used |
 | Motion on the audio thread, no allocations, fades, loading off the audio thread | used (grains, reverb, fades) |
-| SAMPLING card and optional input bus | used (decision 14) |
+| SAMPLING card and optional input bus | used (decision 14); Gain per source, output default +14.1 dB (decision 28) |
 | Plugin state from host threads (TimedMessageLock) | used |
 | MIDI | declared, unused (decision 15) |
 | Tests (engine, plugin, host, pluginval, example session) | used, plus an ASan + UBSan run of the tests (owner) |
@@ -171,6 +183,11 @@ the choice made here is marked *(chosen in the session)*, so the owner can chang
   when the plugin's UI asks for a resize while it is being built): UBSan stops the host test there. The script
   compiles the host test's `juce_audio_processors.cpp` again with `-fno-sanitize=bool`; the plugin keeps every
   check. Worth a script in the guide's templates and a line in §10.
+- **`templates/scripts/tsan-build.sh` reports "0" without running a JUCE target**: it runs `$BUILD/$BIN`, but a
+  `juce_add_console_app` target is built in `$BUILD/<target>_artefacts/RelWithDebInfo/<target>`, so the run fails
+  ("not found", hidden by `|| true`) and the count reads 0. Here the binary was run by hand under Xvfb with the same
+  `TSAN_OPTIONS` (0 reports). The script could look for `$BUILD/${BIN}_artefacts/RelWithDebInfo/$BIN` first and fail
+  when it finds no binary.
 - **Boxes as host parameters** (decision 16): a custom `NormalisableRange` whose `convertFrom0to1` /
   `convertTo0to1` are the original's warp makes the parameter's normalised value equal the box coordinate, so a
   box is moved with `setValueNotifyingHost (coordinate)` between `beginChangeGesture` / `endChangeGesture` (one

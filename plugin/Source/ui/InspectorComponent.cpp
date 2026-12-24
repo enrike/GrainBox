@@ -197,13 +197,23 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     for (int i = 0; i < kNumRecSources; ++i) recSourceBox.addItem (kRecSourceNames[i], i + 1);
     recSourceBox.setTooltip ("What to record: an input of the sound card (in a plugin, of the host), GrainBox's output or both");
     recSourceBox.onChange = [this] { if (! updating) model.setRecSource ((RecSource) recSourceBox.getSelectedItemIndex()); };
+    recGainLbl.setText ("Gain");
+    recGain.setRange (kRecGainMinDb, kRecGainMaxDb, 0.1);
+    recGain.setTooltip ("Level of the chosen source before the meter and Start at (one value per source; double-click = default). "
+                        "The GrainBox output sources start at +" + String (kRecOutputLossDb, 1)
+                        + " dB, so a recording of the output plays back at the level it had");
+    recGain.onValueChange = [this]
+    {
+        if (updating) return;
+        model.setRecGainDb (model.recSource(), (float) recGain.getValue());
+    };
     recStartLbl.setText ("Start at");
     recThreshold.setRange (kRecThresholdOff, 0.0, 1.0);
     recThreshold.setTooltip ("Wait until the sound reaches this level (all the way left = start at once)");
     recThreshold.onValueChange = [this] { if (! updating) model.setRecThresholdDb ((float) recThreshold.getValue()); };
     recBtn.setTooltip ("Start / stop sampling (R): saved to Music/GrainBox/recordings, added to the library and given to the active space");
     recBtn.onClick = [this] { model.toggleRecorder(); };
-    add ({ &recSourceLbl, &recSourceBox, &recStartLbl, &recThreshold, &recStartVal, &recBtn });
+    add ({ &recSourceLbl, &recSourceBox, &recGainLbl, &recGain, &recGainVal, &recStartLbl, &recThreshold, &recStartVal, &recBtn });
 
     // ---------------- SETTINGS & SESSIONS (ixi template: sessions first)
     add ({ &settingsHead, &sessionRow });
@@ -331,6 +341,10 @@ void InspectorContent::syncRecorder()
     const bool active = model.isRecorderActive();
     recSourceBox.setSelectedItemIndex ((int) model.recSource(), dontSendNotification);
     recSourceBox.setEnabled (! active);
+    const float gdb = model.recGainDb (model.recSource());
+    recGain.setDoubleClickReturnValue (true, defaultRecGainDb ((int) model.recSource()));
+    recGain.setValue (gdb, dontSendNotification);
+    recGainVal.setText ((gdb > 0.05f ? "+" : "") + String (gdb, 1) + " dB");
     const float thr = model.recThresholdDb();
     recThreshold.setValue (thr, dontSendNotification);
     recStartVal.setText (thr <= kRecThresholdOff + 0.5f ? String ("off") : String (roundToInt (thr)) + " dB");
@@ -474,6 +488,8 @@ void InspectorContent::resized()
         y += 14 + 6;
     }
     labelled (recSourceLbl, recSourceBox, nullptr, 52, 0, 22);
+    y += 6;
+    labelled (recGainLbl, recGain, &recGainVal, 52, 50, 20);
     y += 6;
     labelled (recStartLbl, recThreshold, &recStartVal, 52, 50, 20);
     y += 6;

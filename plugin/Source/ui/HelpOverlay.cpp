@@ -47,6 +47,7 @@ PITCH GRID
 SAMPLING
 - Records a sound into the library. Source: Input 1, Input 2, Input 1+2 (stereo), GrainBox output (after the master Vol) or Input + GrainBox output.
 - The inputs are the ones chosen in Options > Audio/MIDI Settings. In a plugin the host has to give GrainBox an audio input (not every host does it for an instrument); GrainBox output can always be recorded. The input is never heard through GrainBox.
+- Gain sets the level of the source before the meter and Start at, one value per source (double-click: back to the default). The GrainBox output sources start at +14.1 dB: GrainBox plays a sound below its own level, so a recording of the output would otherwise come back quieter each time it is sampled again. The inputs start at 0 dB.
 - Start at (off when all the way left) waits until the sound reaches that level (the amber mark on the meter).
 - Sample (or R) starts, and again stops. Each recording is saved at once as Music/GrainBox/recordings/rec-001.wav, rec-002.wav... (32-bit float), added to the library and given to the active space. Recordings stop by themselves after 1 minute.
 

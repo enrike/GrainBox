@@ -177,6 +177,8 @@ public:
     void setRecSource (RecSource s);
     float recThresholdDb() const { return recorder.thresholdDb.load(); }
     void setRecThresholdDb (float db);
+    float recGainDb (RecSource s) const { return recorder.gainDb[(int) s].load(); }
+    void setRecGainDb (RecSource s, float db);
     bool isRecorderActive() const { return recorder.getState() != SampleRecorder::State::Idle; }
     void toggleRecorder();
     void startRecorder();
