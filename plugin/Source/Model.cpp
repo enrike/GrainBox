@@ -958,6 +958,9 @@ ValueTree Model::toValueTree() const
     ValueTree v ("MODEL");
     v.setProperty ("recSource", kRecSourceIds[(int) recSource()], nullptr);
     v.setProperty ("recThreshold", recThresholdDb(), nullptr);
+    v.setProperty ("openSampling", cardOpen[FoldSampling], nullptr);
+    v.setProperty ("openSessions", cardOpen[FoldSessions], nullptr);
+    v.setProperty ("openSettings", cardOpen[FoldSettings], nullptr);
     for (int i = 0; i < kNumRecSources; ++i)
         v.setProperty ("recGain_" + String (kRecSourceIds[i]), recGainDb ((RecSource) i), nullptr);
     v.setProperty ("session", JSON::toString (toSessionJson(), true), nullptr);
@@ -974,6 +977,9 @@ void Model::fromValueTree (const ValueTree& v)
         for (int i = 0; i < kNumRecSources; ++i) if (id == kRecSourceIds[i]) recorder.source = i;
     }
     recorder.thresholdDb = jlimit (kRecThresholdOff, 0.0f, (float) (double) v.getProperty ("recThreshold", kRecThresholdOff));
+    cardOpen[FoldSampling] = (bool) v.getProperty ("openSampling", false);
+    cardOpen[FoldSessions] = (bool) v.getProperty ("openSessions", false);
+    cardOpen[FoldSettings] = (bool) v.getProperty ("openSettings", true);
     for (int i = 0; i < kNumRecSources; ++i)
         recorder.gainDb[i] = jlimit (kRecGainMinDb, kRecGainMaxDb,
                                      (float) (double) v.getProperty ("recGain_" + String (kRecSourceIds[i]), defaultRecGainDb (i)));

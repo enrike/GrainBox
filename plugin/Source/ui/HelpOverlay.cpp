@@ -51,10 +51,11 @@ SAMPLING
 - Start at (off when all the way left) waits until the sound reaches that level (the amber mark on the meter).
 - Sample (or R) starts, and again stops. Each recording is saved at once as Music/GrainBox/recordings/rec-001.wav, rec-002.wav... (32-bit float), added to the library and given to the active space. Recordings stop by themselves after 1 minute.
 
-SETTINGS & SESSIONS, TOP BAR
+SESSIONS, SETTINGS, TOP BAR
+- SAMPLING, SESSIONS and SETTINGS fold: click their title line (the triangle). Closed, SAMPLING still shows its meter and READY / WAITING / REC, and SESSIONS the session's name. They stay as you leave them (the first time only SETTINGS is open). R samples with SAMPLING closed too.
 - Session: Save writes everything to a .json file (grainbox-<sample>-<date>.json): the boxes of both spaces, their sounds, regions and On / Off, the settings and the list of samples. The audio itself is not copied: samples are found by their path or, if they moved, next to the .json file; missing ones are listed and link automatically once you load them.
 - Saved and imported sessions go to the menu (kept when you close GrainBox). Pick one to load it; pick the current one again to go back to how it was saved. Switching sessions never starts or stops Play. Import accepts several files (also dropped .json files): the first one is loaded. Sessions of other apps are refused. The x removes the selected session from the menu (the file stays).
-- new session (click twice): the boxes back to their starting places, whole sounds, both spaces on; the samples and the menu are kept. reset to default (click twice): the settings back to default (backgrounds, guides, grain marks, pitch grids, master Vol, both spaces on); boxes, samples and sessions are kept.
+- new session (click twice): the boxes back to their starting places, whole sounds, both spaces on; the samples and the menu are kept. reset to default (SETTINGS, click twice): the settings back to default (backgrounds, guides, grain marks, pitch grids, master Vol, both spaces on); boxes, samples and sessions are kept.
 - Background A and B change the colour of each half (B is a little darker by default, so the two spaces read apart); Guides (G) shows or hides the waveform, the pitch grid, the names and the placeholder text; Grain marks shows or hides the grain lines.
 - The plugin state saved by your DAW includes the boxes, the regions and the sample paths, which are reloaded automatically.
 - Top bar: Play / Stop; CPU load and grains sounding; L/R meters in dBFS with peak values (red above 0 dB, click to reset); master Vol; Rec WAV records the master output (24-bit stereo) to Music/GrainBox until you press Stop Rec (if nothing played meanwhile, no file is kept).

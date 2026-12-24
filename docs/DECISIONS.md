@@ -145,6 +145,16 @@ the choice made here is marked *(chosen in the session)*, so the owner can chang
   maximising (V did not work after it), and a window closed in full screen stores its normal position. In a plugin
   the field fills the plugin's window. `templates/scripts/full-screen-check.sh` passes with KWin and openbox
   (full = 1920 x 1080 with FULLSCREEN and no panel; back = 1288 x 854 at 319,116; saved 319,116).
+- **(30) Cards that fold; SESSIONS and SETTINGS** (guide §3 "Cards that fold", §5; from Circles; owner, 2026-12-24).
+  The last cards are SAMPLING, SESSIONS, SETTINGS. A click anywhere on a title line folds or opens it (an 8 px
+  triangle before the title; the panel takes the click, the line's parts let it through). Closed: SAMPLING keeps its
+  meter and READY / WAITING / REC badge; SESSIONS a badge with the session's name (no `.json`, cut with … past 26
+  characters), "None selected" or "No sessions", hidden while open. **SETTINGS has no badge**: GrainBox's pitch grids
+  are per space in the SPACE card (decision 23), so there is no scale or grid to show there. The first time SAMPLING
+  and SESSIONS are closed and SETTINGS open; then as left, in the plugin state (`openSampling`, `openSessions`,
+  `openSettings`), not in sessions; reset to default does not change them. R samples with the card closed and does
+  not open it. `new session` stays in SESSIONS (row 2, left); `reset to default` is the last row of SETTINGS, on the
+  right. With every card open the panel still fits at 1280 x 820.
 
 ## Checklist of shared features (guide §12)
 
@@ -154,7 +164,7 @@ the choice made here is marked *(chosen in the session)*, so the owner can chang
 | Project setup (JUCE 9.0.6, formats, codes, GPL, version in the UI) | used |
 | Palette, fonts, buttons, cards, no bold in the panel | used (`IxiUiKit.h`) |
 | Top bar | used; the engine badge shows CPU % and grains in use |
-| Side panel in cards, scroll, Hide Panel | used |
+| Side panel in cards, scroll, Hide Panel | used; SAMPLING, SESSIONS, SETTINGS fold (decision 30) |
 | Full screen (V, F11) | used (decision 29) |
 | Field is the whole window, normalised positions | used; **adapted**: the field is split in two halves A | B (decision 2); positions are normalised per half; no distances, so no height units |
 | Toasts | used |
@@ -196,6 +206,11 @@ the choice made here is marked *(chosen in the session)*, so the owner can chang
   when the plugin's UI asks for a resize while it is being built): UBSan stops the host test there. The script
   compiles the host test's `juce_audio_processors.cpp` again with `-fno-sanitize=bool`; the plugin keeps every
   check. Worth a script in the guide's templates and a line in §10.
+- **`templates/session/SessionRow.h` still lays out `reset to default`** in its row 2, while the guide (§5, 24 Dec 2026)
+  puts it as the last row of SETTINGS. GrainBox's copy adds `setResetShown (false)` and the panel draws its own
+  `reset to default` (ConfirmButton, danger, 104 x 20) in SETTINGS. The template could drop the reset button (row 2 =
+  `new session` only) or take that switch. No JUCE template for the folding title line either (Circles is web):
+  GrainBox's is in `InspectorComponent::resized` / `paint` / `mouseUp` (`foldLines`).
 - **`templates/scripts/tsan-build.sh` reports "0" without running a JUCE target**: it runs `$BUILD/$BIN`, but a
   `juce_add_console_app` target is built in `$BUILD/<target>_artefacts/RelWithDebInfo/<target>`, so the run fails
   ("not found", hidden by `|| true`) and the count reads 0. Here the binary was run by hand under Xvfb with the same

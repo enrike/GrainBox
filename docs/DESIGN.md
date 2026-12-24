@@ -151,9 +151,9 @@ the first one becomes that space's sound.
   menu; `Load Sample(s) | delete | delete all`; separator; `Region (Start / End)` with Full and In / Dur / Out (guide, `ixi/ui/RegionEditor.h`, as Lauki); separator; title `Pitch grid (Red box)` and
   the **Grid** row of the active space (decision 23): label, grid menu (92 px), scale menu.
 - (The BOX card of v0.1.0 was removed: it repeated the field's tooltip and drag label, decision 12.)
-- **SAMPLING** (guide, R).
-- **SETTINGS & SESSIONS** (guide): Session rows; Background with two swatches A | B (decision 24) | Hide Guides (G);
-  Grain marks on / off.
+- **SAMPLING** (guide, R), **SESSIONS** (the Session rows: combo, ×, Save, Import; new session) and **SETTINGS**
+  (Background with two swatches A | B (decision 24) | Hide Guides (G); Grain marks on / off; reset to default, the
+  last row on the right). The three fold with a click on their title line (decision 30).
 
 **Help**: The idea · Get started · The two spaces · The boxes (the full legend with what each axis does, ReadMe
 wording) · Sounds and regions · Sampling · Settings & top bar · Shortcuts · about (GPL, ixi audio, "grainBox 0.1

@@ -1,4 +1,4 @@
-// GrainBox — right panel in cards: SPACE, SAMPLING, SETTINGS & SESSIONS (docs/DESIGN.md §5).
+// GrainBox — right panel in cards: SPACE, SAMPLING, SESSIONS, SETTINGS; the last three fold (docs/DESIGN.md §5, guide §3).
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
@@ -58,6 +58,18 @@ public:
     void syncFromModel();
     int idealHeight() const { return contentHeight; }
     std::function<void()> onToggleGuides, onLoadSamples, onSaveSession, onImportSession;
+    std::function<void()> onHeightChanged;   // a card was folded or opened
+
+    // cards that fold (guide §3): a click on the title line
+    void setCardOpen (int card, bool open);
+    bool isCardOpen (int card) const { return model.cardOpen[(size_t) card]; }
+    juce::Rectangle<int> foldLine (int card) const { return foldLines[(size_t) card]; }
+    void mouseUp (const juce::MouseEvent&) override;
+    void mouseMove (const juce::MouseEvent&) override;
+    juce::String sessionsBadgeText() const { return sessionsBadge.getText(); }
+    bool sessionsBadgeShown() const { return sessionsBadge.isVisible(); }
+    bool samplingControlsShown() const { return recSourceBox.isVisible(); }
+    ixi::ui::ConfirmButton resetBtn { "reset to default", ixi::ui::StyledButton::danger(), 10.0f };
 
     void paint (juce::Graphics&) override;
     void resized() override;
@@ -123,8 +135,12 @@ private:
     double lastRecTick = 0;
     bool recBlink = false;
 
-    // SETTINGS & SESSIONS
-    ixi::ui::Heading settingsHead { "Settings & Sessions" };
+    // SESSIONS, SETTINGS
+    ixi::ui::Heading sessionsHead { "Sessions" }, settingsHead { "Settings" };
+    ixi::ui::Badge sessionsBadge;
+    std::array<juce::Rectangle<int>, Model::NumFoldCards> foldLines;
+    std::array<bool, Model::NumFoldCards> laidOutOpen {};
+    void relayoutIfFoldsChanged();
     Txt bgLbl;
     Btn guidesBtn { "Hide Guides (G)", Btn::normal(), 11.0f };
     ToggleRow marksRow { juce::Colour (0xff2563eb) };
@@ -139,6 +155,7 @@ class InspectorComponent : public juce::Component
 public:
     InspectorComponent (Model& m, juce::AudioProcessorValueTreeState& a) : content (m, a)
     {
+        content.onHeightChanged = [this] { resized(); };
         viewport.setViewedComponent (&content, false);
         viewport.setScrollBarsShown (true, false);
         viewport.setScrollBarThickness (8);

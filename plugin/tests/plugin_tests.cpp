@@ -492,6 +492,8 @@ struct Runner : private Timer
                 m.moveBoxes ({ { boxKey (1, 0), { 0.3f, 0.7f } } });
                 m.setActiveSpace (1);
                 m.setRecGainDb (RecSource::Input2, -3.5f);
+                editor->getInspector().content.setCardOpen (Model::FoldSampling, true);
+                editor->getInspector().content.setCardOpen (Model::FoldSettings, false);
                 m.setRecGainDb (RecSource::InputPlusOutput, 9.0f);
                 proc->getStateInformation (state);
                 proc2 = std::make_unique<GrainBoxProcessor>();
@@ -514,6 +516,10 @@ struct Runner : private Timer
                 check (near (m2.recGainDb (RecSource::Input2), -3.5f) && near (m2.recGainDb (RecSource::InputPlusOutput), 9.0f)
                            && near (m2.recGainDb (RecSource::Output), kRecOutputLossDb) && near (m2.recGainDb (RecSource::Input1), 0.0f),
                        "state: the SAMPLING Gain of each source");
+                check (m2.cardOpen[Model::FoldSampling] && ! m2.cardOpen[Model::FoldSessions] && ! m2.cardOpen[Model::FoldSettings],
+                       "state: the folding cards as they were left");
+                editor->getInspector().content.setCardOpen (Model::FoldSampling, false);
+                editor->getInspector().content.setCardOpen (Model::FoldSettings, true);
                 m.setRecGainDb (RecSource::Input2, 0.0f);
                 m.setRecGainDb (RecSource::InputPlusOutput, kRecOutputLossDb);
                 check (m2.activeSpace == 1, "state: the active space");
@@ -590,6 +596,34 @@ struct Runner : private Timer
                 File empty;
                 check (proc->startRecording (empty, err) && ! proc->stopRecording() && ! empty.existsAsFile(),
                        "Rec WAV with no frames: the empty file is deleted");
+                // ---- cards that fold (guide §3): SAMPLING and SESSIONS closed the first time, SETTINGS open
+                {
+                    auto& ic = editor->getInspector().content;
+                    check (! ic.isCardOpen (Model::FoldSampling) && ! ic.isCardOpen (Model::FoldSessions) && ic.isCardOpen (Model::FoldSettings)
+                               && ! ic.samplingControlsShown() && ! ic.sessionRow.isVisible() && ic.resetBtn.isVisible(),
+                           "first time: SAMPLING and SESSIONS closed, SETTINGS open (reset to default in it)");
+                    check (ic.sessionsBadgeShown() && ic.sessionsBadgeText().isNotEmpty(), "SESSIONS closed: a badge with the session ("
+                                                                                              + ic.sessionsBadgeText() + ")");
+                    const int h0 = ic.idealHeight();
+                    auto click = [&ic] (Point<int> p) { ic.mouseUp (mouseAt (ic, p.toFloat())); };
+                    click (ic.foldLine (Model::FoldSampling).getCentre());
+                    check (ic.isCardOpen (Model::FoldSampling) && ic.samplingControlsShown() && ic.idealHeight() > h0,
+                           "a click on SAMPLING's title line opens it");
+                    click (ic.foldLine (Model::FoldSessions).getCentre().translated (60, 0));
+                    check (ic.isCardOpen (Model::FoldSessions) && ic.sessionRow.isVisible() && ! ic.sessionsBadgeShown(),
+                           "SESSIONS opens (anywhere on its line); its badge hides");
+                    snapshot ("panel_open@2x.png", 2.0f);
+                    click (ic.foldLine (Model::FoldSampling).getCentre());
+                    click (ic.foldLine (Model::FoldSessions).getCentre());
+                    click (ic.foldLine (Model::FoldSettings).getCentre());
+                    check (! ic.isCardOpen (Model::FoldSettings) && ! ic.resetBtn.isVisible() && ic.idealHeight() < h0, "SETTINGS folds too");
+                    m.setRecSource (RecSource::Output);
+                    editor->keyPressed (KeyPress ('r', {}, 'r'));
+                    check (m.isRecorderActive() && ! ic.isCardOpen (Model::FoldSampling), "R samples with SAMPLING closed, and does not open it");
+                    editor->keyPressed (KeyPress ('r', {}, 'r'));
+                    click (ic.foldLine (Model::FoldSettings).getCentre());
+                    check (ic.isCardOpen (Model::FoldSettings), "SETTINGS open again");
+                }
                 // ---- layout: the whole panel fits at the default size (3 % margin)
                 const int need = editor->getInspector().content.idealHeight();
                 check ((float) need <= (820.0f - 44.0f) * 0.97f, "the panel fits without scrolling at 1280x820 (" + String (need) + " px)");

@@ -70,6 +70,10 @@ public:
 
     static constexpr int idealHeight = 22 + 4 + 20;
 
+    /** reset to default is the last row of the SETTINGS card (guide §5, 24 Dec 2026): the app draws its own and hides
+        this one. GrainBox addition, to go back to the guide's template. */
+    void setResetShown (bool shown) { resetBtn.setVisible (shown); }
+
     void resized() override
     {
         auto row = getLocalBounds().removeFromTop (22);

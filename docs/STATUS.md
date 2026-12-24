@@ -13,7 +13,7 @@ Native (JUCE) port of grainBox (ixi software, 2004, SuperCollider 3).
   - engine (`dsp/GrainEngine`): two spaces, TGrains-style grains, random modulation, the original's reverb per
     space, fades, grain events for the UI;
   - model, processor, editor: the field in two halves (waveform, grain marks, boxes, connections, selection mark,
-    tooltips, drag label), the panel (SPACE with Region, SAMPLING, SETTINGS & SESSIONS), top bar
+    tooltips, drag label), the panel (SPACE with Region, SAMPLING, SESSIONS, SETTINGS), top bar
     (Play / Stop, CPU and grains badge, meters, Vol, Rec WAV), Help, keys, drag and drop per half, sessions,
     plugin state;
   - tests: engine (44.1 / 48 / 96 kHz), plugin (processor + model + editor, keys, mouse, sessions, state,
@@ -56,6 +56,8 @@ Native (JUCE) port of grainBox (ixi software, 2004, SuperCollider 3).
 - **Full screen** (guide §3, decision 29): Full Screen button, V / F11, Esc leaves without stopping, Exit Full Screen
   near the top; the guide's `templates/standalone/` full screen in the Standalone (checked with KWin and openbox),
   the field fills the window in a plugin; tests.
+- **Cards that fold** (guide §3 / §5, decision 30): SETTINGS & SESSIONS split into SESSIONS and SETTINGS; SAMPLING,
+  SESSIONS and SETTINGS fold on their title line, kept in the plugin state; tests.
 
 ## Open
 

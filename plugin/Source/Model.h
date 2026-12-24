@@ -110,6 +110,9 @@ public:
     std::array<juce::Colour, NUM_SPACES> background { DEFAULT_BACKGROUND[0], DEFAULT_BACKGROUND[1] };
     bool guidesVisible = true;
     bool grainMarks = true;
+    // cards that fold (guide §3): SAMPLING, SESSIONS, SETTINGS; the first time only SETTINGS is open. Plugin state only.
+    enum FoldCard { FoldSampling, FoldSessions, FoldSettings, NumFoldCards };
+    std::array<bool, NumFoldCards> cardOpen { false, false, true };
     std::atomic<float> cpuLoad { 0.0f };                       // 0..1, set by the processor
 
     SampleItem* getSample (int id);
