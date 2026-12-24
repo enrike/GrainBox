@@ -54,7 +54,8 @@ Native (JUCE) port of grainBox (ixi software, 2004, SuperCollider 3).
 - SAMPLING **Gain** per source (guide §6, decision 28): -24 … +24 dB, GrainBox output sources +14.1 dB by default (the
   measured loss), saved in the plugin state; tests for the defaults, the gain on the meter, the ramp and the state.
 - **Full screen** (guide §3, decision 29): Full Screen button, V / F11, Esc leaves without stopping, Exit Full Screen
-  near the top; kiosk mode in the Standalone (tried under Xvfb), the field fills the window in a plugin; tests.
+  near the top; the guide's `templates/standalone/` full screen in the Standalone (checked with KWin and openbox),
+  the field fills the window in a plugin; tests.
 
 ## Open
 

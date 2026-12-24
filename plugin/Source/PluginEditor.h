@@ -71,7 +71,8 @@ private:
     ixi::ui::StyledButton exitFullBtn { "Exit Full Screen", ixi::ui::StyledButton::normal(), 12.0f };
     bool inspectorVisible = true, dragging = false, focusedOnce = false, fullScreen = false;
     int dragSpace = -1;                 // the half under a file drag
-    bool spaceDown = false;
+    bool spaceDown = false, fullKeyDown = false;
+    void toggleFullScreenKey();
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (GrainBoxEditor)
 };

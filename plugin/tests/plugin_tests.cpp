@@ -234,9 +234,11 @@ struct Runner : private Timer
                     auto& bar = editor->getTopBar();
                     check (bar.fullScreenButtonShown(), "Full Screen button in the top bar at 1280 px");
                     editor->keyPressed (KeyPress ('v', {}, 'v'));
+                    editor->keyPressed (KeyPress ('v', {}, 'v'));   // auto-repeat of the held key
                     check (editor->isFullScreen() && ! bar.isVisible() && ! editor->getInspector().isVisible()
                                && field.getBounds() == editor->getLocalBounds(),
-                           "V: full screen, only the field (" + field.getBounds().toString() + ")");
+                           "V: full screen, only the field, held V ignored (" + field.getBounds().toString() + ")");
+                    editor->keyStateChanged (false);   // released
                     check (editor->getToast().isVisible() && editor->getToast().text.startsWith ("Full screen"), "a toast says how to come back");
                     editor->updateExitButton ({ editor->getWidth() / 2, 400 }, false);
                     check (! editor->exitButtonShown(), "Exit Full Screen hidden with the pointer away from the top");
@@ -255,10 +257,14 @@ struct Runner : private Timer
                            "Esc leaves full screen, the sound goes on, the bar and the panel are back");
                     editor->keyPressed (KeyPress (KeyPress::F11Key));
                     check (editor->isFullScreen(), "F11: full screen");
+                    editor->keyStateChanged (false);
                     editor->keyPressed (KeyPress (KeyPress::F11Key));
                     check (! editor->isFullScreen(), "F11 again: back");
+                    editor->keyStateChanged (false);
                     editor->keyPressed (KeyPress ('v', {}, 'v'));
+                    editor->keyStateChanged (false);
                     editor->keyPressed (KeyPress ('v', {}, 'v'));
+                    editor->keyStateChanged (false);
                     check (! editor->isFullScreen() && ! editor->exitButtonShown(), "V again: back");
                     editor->setSize (900, 600);
                     check (! bar.fullScreenButtonShown(), "the Full Screen button hides when the bar has no room");

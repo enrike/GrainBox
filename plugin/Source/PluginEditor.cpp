@@ -1,6 +1,7 @@
 // GrainBox — editor. SPDX-License-Identifier: GPL-3.0-or-later
 #include "PluginEditor.h"
 #include "ui/HeldKeys.h"
+#include "ixi/standalone/FullScreen.h"
 
 using namespace juce;
 using namespace grainbox;
@@ -117,17 +118,18 @@ void GrainBoxEditor::setFullScreen (bool on)
     topBar.setVisible (! on);
     inspector.setVisible (! on && inspectorVisible);
     if (! on) exitFullBtn.setVisible (false);
-    // the standalone takes the whole screen; in a plugin the window is the host's, the field just fills it
-    if (proc.wrapperType == AudioProcessor::wrapperType_Standalone)
-        if (auto* window = findParentComponentOfClass<ResizableWindow>())
-        {
-            auto& desktop = Desktop::getInstance();
-            if (on) desktop.setKioskModeComponent (window, false);
-            else if (desktop.getKioskModeComponent() == window) desktop.setKioskModeComponent (nullptr, false);
-        }
     resized();
+    // the standalone takes the whole screen (guide template); in a plugin the window is the host's, the field fills it
+    ixi::setWindowFullScreen (*this, proc.wrapperType, on);
     if (on) proc.model.notifyToast (String::fromUTF8 ("Full screen \xc2\xb7 Esc or V: back"));
     grabKeyboardFocus();
+}
+
+void GrainBoxEditor::toggleFullScreenKey()
+{
+    if (fullKeyDown) return;   // auto-repeat of a held key
+    fullKeyDown = true;
+    setFullScreen (! fullScreen);
 }
 
 void GrainBoxEditor::updateExitButton (Point<int> mouse, bool buttonDown)
@@ -167,6 +169,13 @@ void GrainBoxEditor::timerCallback()
 bool GrainBoxEditor::keyStateChanged (bool)
 {
     if (spaceDown && ! isKeyReallyDown (' ')) spaceDown = false;
+    // V / F11 held repeat: ignored until released, or full screen would go in and out (guide §3)
+    if (fullKeyDown && ! isKeyReallyDown ('v') && ! KeyPress::isKeyCurrentlyDown ('V') && ! KeyPress::isKeyCurrentlyDown (KeyPress::F11Key)
+        #if JUCE_LINUX || JUCE_BSD
+        && ! isKeyReallyDown (0xffc8)   // XK_F11
+        #endif
+       )
+        fullKeyDown = false;
     return false;
 }
 
@@ -185,7 +194,7 @@ bool GrainBoxEditor::keyPressed (const KeyPress& k)
     }
     if (dynamic_cast<TextEditor*> (Component::getCurrentlyFocusedComponent()) != nullptr && ! help.isVisible()) return false;
     const juce_wchar ch = CharacterFunctions::toLowerCase (k.getTextCharacter());
-    if (k.isKeyCode (KeyPress::F11Key) && ! mods.isAnyModifierKeyDown()) { setFullScreen (! fullScreen); return true; }
+    if (k.isKeyCode (KeyPress::F11Key) && ! mods.isAnyModifierKeyDown()) { toggleFullScreenKey(); return true; }
     if (help.isVisible())
     {
         if (ch == 'h' || ch == '?') { help.setVisible (false); return true; }
@@ -223,7 +232,7 @@ bool GrainBoxEditor::keyPressed (const KeyPress& k)
     {
         case 'h': case '?': help.setVisible (true); help.toFront (false); return true;
         case 'g': toggleGuides(); return true;
-        case 'v': setFullScreen (! fullScreen); return true;
+        case 'v': toggleFullScreenKey(); return true;
         case 'r': model.toggleRecorder(); return true;
         default: break;
     }
