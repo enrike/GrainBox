@@ -65,6 +65,18 @@ Native (JUCE) port of grainBox (ixi software, 2004, SuperCollider 3).
   apart (SAMPLING Gain / Start at); "The common line comes first" in `CLAUDE.md`. Not done yet: the presets
   (`session-presets`, with the guide's new `SessionStore.h` / `SessionRow.h`).
 
+## Where it stands (2026-12-24) and the next step
+
+- `next` holds, since v0.1.0: robustness fixes, decision 27, SAMPLING Gain, full screen (guide templates), folding
+  cards, background image per space, sliders 1 px apart, the common line in `CLAUDE.md`. Everything is committed;
+  tests, ASan + UBSan, TSan and the g++-11 build pass. Not merged into `main` yet.
+- Waiting for the owner: whether `new session` keeps the background image (decision 31; the guide says it removes it).
+- For the guide session (proposal, not sent yet): `templates/scripts/tsan-build.sh` does not find a JUCE target's
+  binary (DECISIONS, "Notes for the guide").
+- Next: after the owner merges `next`, a `session-presets` branch from `main`: copy the guide's `SessionStore.h` and
+  `SessionRow.h` (guide 13a458d or later), drop `setResetShown`, keep each space's sound and image when a session has
+  no `samples` / `image`, the four presets (guide §5 "Presets") and their tests; the owner listens to them before the merge.
+
 ## Open
 
 - Design decisions (§6 of `docs/DESIGN-REVIEW.md`): written in the guide (merged: ixi-juce-guide PR #21, main e24aa7e); the other apps'
