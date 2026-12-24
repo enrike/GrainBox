@@ -5,7 +5,7 @@ each cutting its own sound into short grains and playing many of them at once th
 ten coloured boxes set how: where a box is (left / right and bottom / top) sets one or two values of the grains, so
 playing it is moving boxes while the texture changes.
 
-![GrainBox: the two grain spaces A and B with their boxes and waveforms on the left, the space, sampling and session panel on the right](docs/screenshot.png)
+![GrainBox: the two grain spaces A and B with their boxes and waveforms on the left, the panel on the right (space, sampling, sessions, settings)](docs/screenshot.png)
 
 It is a new version of an ixi audio classic. grainBox was first made by ixi software in 2004 with SuperCollider 3;
 this is a native rewrite of its two spaces and its sound process in C++ with [JUCE](https://juce.com), with the user
