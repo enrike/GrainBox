@@ -188,7 +188,7 @@ bool GrainBoxEditor::keyPressed (const KeyPress& k)
     {
         if (help.isVisible()) { help.setVisible (false); return true; }
         if (fullScreen) { setFullScreen (false); return true; }   // the first Esc only leaves: the sound goes on
-        unfocusAllComponents();
+        grabKeyboardFocus();           // also out of a text box; with nothing focused the keys would not reach the editor (guide §10)
         model.setPlaying (false);      // every sound fades out (as Space)
         topBar.tick();
         return true;

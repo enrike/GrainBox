@@ -1235,6 +1235,15 @@ struct Runner : private Timer
                 check (insp.gridBox.hasKeyboardFocus (true), "a menu in use keeps the keyboard");
                 click (editor->getField(), { 5, editor->getField().getHeight() - 5 });
                 check (editor->hasKeyboardFocus (false), "a click on the field takes it back");
+                m.selectOnly (boxKey (0, 0));   // that click cleared the selection
+                m.setPlaying (true);
+                peer->handleKeyPress (KeyPress (KeyPress::escapeKey));
+                check (! m.isPlaying() && arrowsMove(), "Esc stops, and the arrows still move the box");
+                peer->handleKeyPress (KeyPress (KeyPress::spaceKey, {}, ' '));
+                check (m.isPlaying(), "and Space plays");
+                insp.gridBox.grabKeyboardFocus();
+                peer->handleKeyPress (KeyPress (KeyPress::escapeKey));
+                check (arrowsMove(), "Esc in a menu gives the keyboard back to the field");
                 editor->removeFromDesktop();
                 finish();
                 return;

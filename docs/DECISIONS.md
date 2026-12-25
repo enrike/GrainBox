@@ -182,6 +182,7 @@ the choice made here is marked *(chosen in the session)*, so the owner can chang
 - **(34) The keyboard and the panel** (guide §10): with real clicks (xdotool), a click on a title, a label or a switch of
   the panel gave the keyboard to the Sample menu and the arrows stopped moving the boxes. Now the panel, its viewport
   and its content do not take it (`setMouseClickGrabsKeyboardFocus (false)`); a menu clicked on purpose does.
+  After Esc no component had the keyboard and the arrows and Space did nothing until a click: Esc now gives it to the editor.
 - **Errors in red, 5 s** (guide's `Toast.h`): every message says whether it is an error (`Model::notifyToast (text, isError)`,
   `SessionStore::messageIsError`). Files not loaded are listed with the reason.
 - **Sliders pixel by pixel** (guide §3): SAMPLING Gain and Start at and the image's Amount have no step; the numbers next
@@ -239,10 +240,6 @@ the choice made here is marked *(chosen in the session)*, so the owner can chang
   when the plugin's UI asks for a resize while it is being built): UBSan stops the host test there. The script
   compiles the host test's `juce_audio_processors.cpp` again with `-fno-sanitize=bool`; the plugin keeps every
   check. Worth a script in the guide's templates and a line in §10.
-- **After Esc the shortcuts do not work until the next click** (found with xdotool, 25 Dec 2026; not fixed here, to do it the
-  same way in every app): Esc calls `unfocusAllComponents()`, and with no component focused JUCE sends the keys to the
-  window, not to the editor: Space and the arrows do nothing. SHELL's and SpinDrum's `keyPressed` have the same call.
-  `grabKeyboardFocus()` in its place would also take the focus out of a text box.
 - **Boxes as host parameters** (decision 16): a custom `NormalisableRange` whose `convertFrom0to1` /
   `convertTo0to1` are the original's warp makes the parameter's normalised value equal the box coordinate, so a
   box is moved with `setValueNotifyingHost (coordinate)` between `beginChangeGesture` / `endChangeGesture` (one
