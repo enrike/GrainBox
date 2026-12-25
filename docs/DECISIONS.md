@@ -81,8 +81,8 @@ the choice made here is marked *(chosen in the session)*, so the owner can chang
   - per space: host parameters `a_pitchGrid` / `a_scale` (as Lauki's `pitchGrid` / `scale`), the Grid row in the
     SPACE card for the active space, as its own part under a line and the title "Pitch grid (Red box)" (the owner
     first asked for a separate card as in the other apps, then preferred it in SPACE, set apart from the sample), the lines on that space's half (with the guides), stored per space in the
-    session (`pitchGrid`, `scale` ids). `reset to default` puts both grids Off / Minor pentatonic; `new session`
-    keeps them (they are settings).
+    session (`pitchGrid`, `scale` ids). `reset to default` puts both grids Off / Minor pentatonic; so does
+    `new session` since 25 Dec 2026 (decision 31).
 - **(24) Background per space** (owner: "un color de fondo más oscuro para distinguir los dos espacios"; two
   swatches, the session's proposal): `Background [A] [B] | Hide Guides (G)` (the swatches carry the space's
   letter; the hex is in their tooltips). Default **A white, B slate 200 `#e2e8f0`** (first tried slate 100: too
@@ -168,7 +168,8 @@ the choice made here is marked *(chosen in the session)*, so the owner can chang
   stays. Sessions with a copy inside (`data`) still open and are written back as they were; plugin states that kept
   the copies apart (`images`, by id) too. An unreadable file: a red toast, the image there stays. The pictures inside a
   dropped folder (covers) are not taken. `reset to default` and `new session` remove both (owner, 25 Dec 2026: "Seguir
-  la guía"; it used to keep them). `new session` still keeps the background colours, as GrainBox's other settings.
+  la guía"; it used to keep them). `new session` also puts every setting back to default (colours, grids, guides, grain
+  marks, master Vol), as SHELL and SpinDrum (owner, the same day: "todas iguales en new session").
 - **(32) Presets** (guide §5): 1 Calm, 2 Rhythm, 3 Melody, 4 Extreme, inside the app (`presets/`, written by
   `scripts/make-presets.py`). They have no `samples`, so each space keeps its sound and its image; a space with no sound
   takes the other one's or the first of the library. With nothing loaded the toast says so, and the next sound loaded

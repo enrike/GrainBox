@@ -169,8 +169,8 @@ session's top-level `backgroundColor` goes to both halves. Name `grainbox-<sampl
 boxes jump to their new places (the parameters follow).
 - A space's background image is linked: `image: { path, name, amount, fit }` (decision 31). A session without the `samples`
   key (a preset) keeps each space's sound and image (decision 32).
-- `new session`: keeps the library; boxes back to the default layout, regions to the whole sound, both spaces On, no
-  background images; no session selected.
+- `new session`: keeps the library; boxes back to the default layout, regions to the whole sound, every setting back to default
+  (as `reset to default`), no background images; no session selected; does not touch play.
 - `reset to default`: settings back to default (backgrounds, grain marks, pitch grids Off / Minor pentatonic, master
   Vol, spaces On); keeps the boxes,
   the samples and the list; does not touch play.

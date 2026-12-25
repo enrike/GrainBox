@@ -224,7 +224,7 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
         c->setInterceptsMouseClicks (false, false);
     sessionRow.onSelect = [this] (int i) { const auto msg = model.selectSession (i); model.notifyToast (msg, model.store.messageIsError); };
     sessionRow.onRemove = [this] (int i) { const auto msg = model.store.remove (i); model.notifyToast (msg, model.store.messageIsError); rebuildSessions(); };
-    sessionRow.setNewSessionTooltip ("Start from scratch: the boxes in the default layout, whole sounds, both spaces on, no background images (keeps the samples)");
+    sessionRow.setNewSessionTooltip ("Start from scratch: the boxes in the default layout, whole sounds, the default settings, no background images (keeps the samples)");
     sessionRow.onSave = [this] { if (onSaveSession) onSaveSession(); };
     sessionRow.onImport = [this] { if (onImportSession) onImportSession(); };
     sessionRow.onNew = [this] { model.newSession(); };

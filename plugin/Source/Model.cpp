@@ -1080,18 +1080,17 @@ String Model::selectSession (int index)
 
 void Model::newSession()
 {
-    // boxes in the default layout, regions on the whole sounds, both spaces on, no background images (guide §3);
-    // the library, the other settings and play stay (DESIGN §6)
+    // boxes in the default layout, regions on the whole sounds and the default settings, as in the other apps;
+    // the library and play stay (DESIGN §6)
     resetBoxes();
     for (int s = 0; s < NUM_SPACES; ++s)
     {
         setParam (clipStartId (s), 0.0f);
         setParam (clipEndId (s), 1.0f);
-        setParam (onId (s), 1.0f);
     }
+    defaultSettings();
     selected.clear();
     lastSessionSilent = false;
-    for (int s = 0; s < NUM_SPACES; ++s) removeImage (s);
     {
         const ScopedLock sl (store.lock);
         store.selected = {};
@@ -1099,11 +1098,12 @@ void Model::newSession()
     notifyBoxes();
     notifySelection();
     notifySpaces();
+    notifySettings();
     notifySessions();
-    notifyToast ("New session: boxes in the default layout, whole sounds, both spaces on (samples kept).");
+    notifyToast ("New session: boxes in the default layout, whole sounds, default settings (samples kept).");
 }
 
-void Model::resetToDefault()
+void Model::defaultSettings()
 {
     setParam ("masterVolume", 0.0f);
     for (int s = 0; s < NUM_SPACES; ++s)
@@ -1116,6 +1116,11 @@ void Model::resetToDefault()
     }
     guidesVisible = true;
     grainMarks = true;
+}
+
+void Model::resetToDefault()
+{
+    defaultSettings();
     notifySettings();
     notifySpaces();
     notifyToast ("Reset to default: every setting (boxes, samples and sessions kept).");

@@ -493,6 +493,9 @@ struct Runner : private Timer
                 check (layout && m.library.size() == 2, "new session: the default layout, the library kept");
                 check (m.isSpaceOn (1) && near (m.region (1).first, 0.0f) && near (m.region (1).second, 1.0f), "new session: B on, whole sound");
                 check (m.isPlaying(), "new session does not stop play");
+                check (m.background[0] == DEFAULT_BACKGROUND[0] && m.background[1] == DEFAULT_BACKGROUND[1] && m.grainMarks && m.guidesVisible
+                           && m.pitchGrid (1) == ixi::PitchGrid::Off && m.scaleIndex (1) == ixi::kDefaultScale && near (m.param ("masterVolume"), 0.0f),
+                       "new session: the default settings (colours, grids, grain marks, master volume)");
                 check (m.applySessionJson (savedSession, {}), "session applies");
                 check (near (m.boxPos (0, 4).x, 0.9f, 1e-3f) && near (m.spaceParam (0, Centre), 0.9f, 1e-3f), "Blue A restored (and its parameter)");
                 check (near (m.boxPos (1, 2).x, 0.15f, 1e-3f), "unused axis restored (Red B x)");

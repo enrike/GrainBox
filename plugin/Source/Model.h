@@ -239,6 +239,7 @@ public:
 
 private:
     void timerCallback() override;
+    void defaultSettings();                        // new session and reset to default
     enum class LoadKind { Restore, User, Recording };
     void loadFilesAsync (juce::Array<juce::File> files, LoadKind kind, int targetSpace);
     void onFilesLoaded (std::vector<std::unique_ptr<SampleItem>> items, LoadKind kind, int targetSpace, const juce::StringArray& problems);

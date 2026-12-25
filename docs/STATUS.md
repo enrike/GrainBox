@@ -69,15 +69,14 @@ Native (JUCE) port of grainBox (ixi software, 2004, SuperCollider 3).
   cards, background image per space, the common line in `CLAUDE.md`.
 - **`session-presets`** (from `next`) brings GrainBox in line with the guide; merging it brings `next` too:
   - the background image linked, not copied, in sessions and in the plugin state; what was saved before still opens
-    (decision 31); `new session` removes it (owner: "Seguir la guía");
+    (decision 31); `new session` removes it and puts every setting back to default, as the other apps;
   - `SessionStore.h`, `SessionRow.h`, `BackImage.h`, `PitchGrid.h`, `Toast.h`, `IxiUiKit.h` and `tsan-build.sh` identical to the templates;
   - the four presets (decision 32); seven more scales and the real Pelog (decision 33); errors in red, 5 s; sliders
     pixel by pixel; the panel does not take the keyboard (decision 34);
   - tests for all of it, also with plugin states saved by v0.1.0 and by `next` (`plugin/tests/data/state_*.xml`).
 - Checked here: engine (44.1 / 48 / 96 kHz), plugin and host tests, ASan + UBSan, TSan, the g++-11 build.
 - **For the next release's notes**: automation of **Scale** recorded in a DAW may pick another scale (16 choices now, 9 before).
-- To ask the owner: whether `new session` also puts the background **colours** back (SHELL and SpinDrum do; GrainBox keeps them).
-- For the guide session: after Esc the shortcuts do nothing until the next click, in every app (DECISIONS, "Notes for the guide").
+- Told to the guide session (25 Dec): after Esc the shortcuts do nothing until the next click, in every app (DECISIONS, "Notes for the guide").
 - Not done: the folding title lines are still GrainBox's own, not the template's `FoldHead` (they look and work the same).
 - Next: the owner listens to the presets and tries the build; merge only when they say "mergea".
 
