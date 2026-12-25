@@ -167,8 +167,10 @@ Guide §5: JSON with `"app": "GrainBox"`, schema 1, the library (`samples: [{pat
 name; grid and scale by id as the other apps: `"scale"`, `"minpenta"`), plus `grainMarks`, `masterVol`. A v0.1.0
 session's top-level `backgroundColor` goes to both halves. Name `grainbox-<sample of A>-<date>.json`. Switching never starts or stops play; the
 boxes jump to their new places (the parameters follow).
-- `new session`: keeps the library; boxes back to the default layout, regions to the whole sound, both spaces On; no
-  session selected.
+- A space's background image is linked: `image: { path, name, amount, fit }` (decision 31). A session without the `samples`
+  key (a preset) keeps each space's sound and image (decision 32).
+- `new session`: keeps the library; boxes back to the default layout, regions to the whole sound, both spaces On, no
+  background images; no session selected.
 - `reset to default`: settings back to default (backgrounds, grain marks, pitch grids Off / Minor pentatonic, master
   Vol, spaces On); keeps the boxes,
   the samples and the list; does not touch play.

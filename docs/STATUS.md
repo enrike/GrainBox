@@ -2,7 +2,7 @@
 
 Native (JUCE) port of grainBox (ixi software, 2004, SuperCollider 3).
 
-## Where we are (2026-12-17)
+## History
 
 - `main` (initial commit: README + LICENSE) and `first-version` are on GitHub. The branch build (Linux Standalone)
   passes: run 49982582997, artifact `GrainBox-first-version-Linux` (17083676477). The first run failed: the
@@ -61,28 +61,29 @@ Native (JUCE) port of grainBox (ixi software, 2004, SuperCollider 3).
 - **Background image** (guide §3, decision 31): one per space (Image A / B, Amount, Fit in SETTINGS; dropped on a
   half), a copy in the sessions, each image once in the plugin state; help; tests.
 
-- **Guide: 3ed4656** (the guide commit GrainBox is up to date with, guide §1 "Stay in sync"). Sliders in a row 1 px
-  apart (SAMPLING Gain / Start at); "The common line comes first" in `CLAUDE.md`. Not done yet: the presets
-  (`session-presets`, with the guide's new `SessionStore.h` / `SessionRow.h`).
+- **Guide: 0fac80c** (the guide commit GrainBox is up to date with, guide §1 "Stay in sync").
 
-## Where it stands (2026-12-24) and the next step
+## Where it stands (2026-12-25) and the next step
 
-- `next` holds, since v0.1.0: robustness fixes, decision 27, SAMPLING Gain, full screen (guide templates), folding
-  cards, background image per space, sliders 1 px apart, the common line in `CLAUDE.md`. Everything is committed;
-  tests, ASan + UBSan, TSan and the g++-11 build pass. Not merged into `main` yet.
-- Waiting for the owner: whether `new session` keeps the background image (decision 31; the guide says it removes it).
-- For the guide session (proposal, not sent yet): `templates/scripts/tsan-build.sh` does not find a JUCE target's
-  binary (DECISIONS, "Notes for the guide").
-- Next: after the owner merges `next`, a `session-presets` branch from `main`: copy the guide's `SessionStore.h` and
-  `SessionRow.h` (guide 13a458d or later), drop `setResetShown`, keep each space's sound and image when a session has
-  no `samples` / `image`, the four presets (guide §5 "Presets") and their tests; the owner listens to them before the merge.
+- `next` (fadd681, not in `main` yet) holds, since v0.1.0: robustness fixes, decision 27, SAMPLING Gain, full screen, folding
+  cards, background image per space, the common line in `CLAUDE.md`.
+- **`session-presets`** (from `next`) brings GrainBox in line with the guide; merging it brings `next` too:
+  - the background image linked, not copied, in sessions and in the plugin state; what was saved before still opens
+    (decision 31); `new session` removes it (owner: "Seguir la guía");
+  - `SessionStore.h`, `SessionRow.h`, `BackImage.h`, `PitchGrid.h`, `Toast.h`, `IxiUiKit.h` and `tsan-build.sh` identical to the templates;
+  - the four presets (decision 32); seven more scales and the real Pelog (decision 33); errors in red, 5 s; sliders
+    pixel by pixel; the panel does not take the keyboard (decision 34);
+  - tests for all of it, also with plugin states saved by v0.1.0 and by `next` (`plugin/tests/data/state_*.xml`).
+- Checked here: engine (44.1 / 48 / 96 kHz), plugin and host tests, ASan + UBSan, TSan, the g++-11 build.
+- **For the next release's notes**: automation of **Scale** recorded in a DAW may pick another scale (16 choices now, 9 before).
+- To ask the owner: whether `new session` also puts the background **colours** back (SHELL and SpinDrum do; GrainBox keeps them).
+- For the guide session: after Esc the shortcuts do nothing until the next click, in every app (DECISIONS, "Notes for the guide").
+- Not done: the folding title lines are still GrainBox's own, not the template's `FoldHead` (they look and work the same).
+- Next: the owner listens to the presets and tries the build; merge only when they say "mergea".
 
 ## Open
 
 - Design decisions (§6 of `docs/DESIGN-REVIEW.md`): written in the guide (merged: ixi-juce-guide PR #21, main e24aa7e); the other apps'
   sessions were told what to change (their replies are information for the owner).
-- The owner tries the Linux Standalone of v0.1.0 and gives feedback. Full build (three platforms) only on request:
-  `gh api -X POST repos/enrike/GrainBox/actions/workflows/build.yml/dispatches -f ref=first-version`.
-- Merge `first-version` only when the owner says "mergea" (REST API, CLAUDE.md); then the v0.1.0 tag by the owner.
 - Notes for the guide (in `docs/DECISIONS.md`) to be brought to ixi-juce-guide.
 - Ideas left for later (not in v0.1.0): automatic motion of the boxes (decision 19), MIDI (decision 15).

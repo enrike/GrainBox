@@ -162,12 +162,29 @@ the choice made here is marked *(chosen in the session)*, so the owner can chang
   **Amount** (0 … 100 %, starts at 35 %, double-click 35 %) and **Fit** (Stretch default | Crop). A PNG / JPG dropped
   on a half is that half's image (one per drop). Drawn once into the field's cached layer (colour, image, guides; the
   layer is now at the display's scale), clipped to its half, under the guides; `G` hides the guides, not the image;
-  seen in full screen. Sessions carry a copy per space, `image: { name, id, amount, fit, data }` (data URL: JPEG 0.82,
-  PNG when transparent, up to 1600 px and about 600 000 characters, made smaller until it fits); switching sessions
-  decodes an image only when its `id` changes. The plugin state keeps each image once in `images` (by id) and the
-  sessions there without `data`. An unreadable file: a toast, the image there stays. `reset to default` removes
-  both; **`new session` keeps them**, as it keeps GrainBox's background colours and other settings (DESIGN §6; the
-  guide says new session removes it "like the background colour").
+  seen in full screen. **Linked, not copied** (guide §3, since 25 Dec 2026; `ixi/look/BackImage.h`): sessions and the plugin
+  state have `image: { path, name, amount, fit }` per space, found as the samples are (its path, else next to the
+  session file). Read and scaled in the background. Not there: the plain colour, a red toast with its name, the link
+  stays. Sessions with a copy inside (`data`) still open and are written back as they were; plugin states that kept
+  the copies apart (`images`, by id) too. An unreadable file: a red toast, the image there stays. The pictures inside a
+  dropped folder (covers) are not taken. `reset to default` and `new session` remove both (owner, 25 Dec 2026: "Seguir
+  la guía"; it used to keep them). `new session` still keeps the background colours, as GrainBox's other settings.
+- **(32) Presets** (guide §5): 1 Calm, 2 Rhythm, 3 Melody, 4 Extreme, inside the app (`presets/`, written by
+  `scripts/make-presets.py`). They have no `samples`, so each space keeps its sound and its image; a space with no sound
+  takes the other one's or the first of the library. With nothing loaded the toast says so, and the next sound loaded
+  goes to both spaces. Output under 0 dBFS also with a full-scale saw in both spaces.
+- **(33) Seven more scales and the real Pelog** (guide's `PitchGrid.h`): new ones after the old nine, whose order and
+  tuning do not change. `dsp/RateGrid.h` goes note by note (`forEachScaleNote`), because Pelog lies between semitones:
+  the lines, the drag, the arrows and the sound come from the same notes (engine test, every scale). Compared with the
+  version before, the nine old scales give exactly the same rates. **Automation of Scale recorded in a DAW** may pick
+  another scale: hosts keep it as 0 ... 1, now over 16 choices. Say it in the next release's notes.
+- **(34) The keyboard and the panel** (guide §10): with real clicks (xdotool), a click on a title, a label or a switch of
+  the panel gave the keyboard to the Sample menu and the arrows stopped moving the boxes. Now the panel, its viewport
+  and its content do not take it (`setMouseClickGrabsKeyboardFocus (false)`); a menu clicked on purpose does.
+- **Errors in red, 5 s** (guide's `Toast.h`): every message says whether it is an error (`Model::notifyToast (text, isError)`,
+  `SessionStore::messageIsError`). Files not loaded are listed with the reason.
+- **Sliders pixel by pixel** (guide §3): SAMPLING Gain and Start at and the image's Amount have no step; the numbers next
+  to them are still rounded. None of the three is a host parameter.
 
 ## Checklist of shared features (guide §12)
 
@@ -179,7 +196,8 @@ the choice made here is marked *(chosen in the session)*, so the owner can chang
 | Top bar | used; the engine badge shows CPU % and grains in use |
 | Side panel in cards, scroll, Hide Panel | used; SAMPLING, SESSIONS, SETTINGS fold (decision 30) |
 | Full screen (V, F11) | used (decision 29) |
-| Background image (Image, Amount, Fit; dropped; copy in the session) | **adapted** (decision 31): one per space, kept by new session |
+| Background image (Image, Amount, Fit; dropped; linked in the session) | **adapted** (decision 31): one per space |
+| Presets | used (decision 32) |
 | Field is the whole window, normalised positions | used; **adapted**: the field is split in two halves A | B (decision 2); positions are normalised per half; no distances, so no height units |
 | Toasts | used |
 | ConfirmButton "Sure?" | used (delete, delete all, new session, reset to default) |
@@ -220,16 +238,10 @@ the choice made here is marked *(chosen in the session)*, so the owner can chang
   when the plugin's UI asks for a resize while it is being built): UBSan stops the host test there. The script
   compiles the host test's `juce_audio_processors.cpp` again with `-fno-sanitize=bool`; the plugin keeps every
   check. Worth a script in the guide's templates and a line in §10.
-- **`templates/session/SessionRow.h` still lays out `reset to default`** in its row 2, while the guide (§5, 24 Dec 2026)
-  puts it as the last row of SETTINGS. GrainBox's copy adds `setResetShown (false)` and the panel draws its own
-  `reset to default` (ConfirmButton, danger, 104 x 20) in SETTINGS. The template could drop the reset button (row 2 =
-  `new session` only) or take that switch. No JUCE template for the folding title line either (Circles is web):
-  GrainBox's is in `InspectorComponent::resized` / `paint` / `mouseUp` (`foldLines`).
-- **`templates/scripts/tsan-build.sh` reports "0" without running a JUCE target**: it runs `$BUILD/$BIN`, but a
-  `juce_add_console_app` target is built in `$BUILD/<target>_artefacts/RelWithDebInfo/<target>`, so the run fails
-  ("not found", hidden by `|| true`) and the count reads 0. Here the binary was run by hand under Xvfb with the same
-  `TSAN_OPTIONS` (0 reports). The script could look for `$BUILD/${BIN}_artefacts/RelWithDebInfo/$BIN` first and fail
-  when it finds no binary.
+- **After Esc the shortcuts do not work until the next click** (found with xdotool, 25 Dec 2026; not fixed here, to do it the
+  same way in every app): Esc calls `unfocusAllComponents()`, and with no component focused JUCE sends the keys to the
+  window, not to the editor: Space and the arrows do nothing. SHELL's and SpinDrum's `keyPressed` have the same call.
+  `grabKeyboardFocus()` in its place would also take the focus out of a text box.
 - **Boxes as host parameters** (decision 16): a custom `NormalisableRange` whose `convertFrom0to1` /
   `convertTo0to1` are the original's warp makes the parameter's normalised value equal the box coordinate, so a
   box is moved with `setValueNotifyingHost (coordinate)` between `beginChangeGesture` / `endChangeGesture` (one
