@@ -258,16 +258,42 @@ int main (int argc, char** argv)
         forEachGridRate (PitchGrid::Harmonic, 0, [&] (double, bool) { ++lines; });
         check (lines == 16, "Harmonic grid: h1 ... h16 (" + std::to_string (lines) + ")");
 
+        // every scale: the lines drawn are where a drag lands, what the arrows step through and what sounds (Pelog lies between semitones)
+        bool agree = true, inOctave = true;
+        for (int sc = 0; sc < ixi::kNumScales; ++sc)
+        {
+            std::vector<double> drawn;
+            forEachGridRate (PitchGrid::Scale, sc, [&] (double r, bool) { drawn.push_back (r); });
+            inOctave = inOctave && (int) drawn.size() == 4 * ixi::kScales[sc].count + 1;   // 4 octaves and the top root
+            double r = drawn.front();
+            for (size_t i = 0; i < drawn.size(); ++i)
+            {
+                const double x = drawn[i];
+                agree = agree && std::abs (quantiseRate (PitchGrid::Scale, sc, x) - x) < 1e-9 && std::abs (snapRate (PitchGrid::Scale, sc, -x, 10) + x) < 1e-9
+                        && std::abs (r - x) < 1e-9;
+                r = nextGridRate (PitchGrid::Scale, sc, r, 1);
+            }
+            for (double x = 0.125; x < 2.0; x += 0.00137)   // anywhere else, the nearest line in pitch
+            {
+                double best = drawn.front();
+                for (double l : drawn) if (std::abs (std::log2 (l / x)) < std::abs (std::log2 (best / x))) best = l;
+                agree = agree && std::abs (quantiseRate (PitchGrid::Scale, sc, x) - best) < 1e-9;
+            }
+        }
+        check (inOctave && ixi::kNumScales == 16, "16 scales, each with all its notes on the axis");
+        check (agree, "every scale: lines, drag, arrows and sound agree");
+        check (std::abs (quantiseRate (PitchGrid::Scale, 12, 1.15) - std::exp2 (2.7 / 12.0)) < 1e-9, "Pelog: 1.15 (+2.42 st) -> +2.7 st, between two semitones");
+
         // the engine plays the quantised rate: Red at 1.04 with Scale (chromatic) sounds one semitone up
-        auto playedHz = [&] (int grid)
+        auto playedHz = [&] (int grid, int scaleIndex = 0, float red = 1.02f)
         {
             Rig rig;
             rig.give (0, makeSample (22050, 44100, sine441));
             auto p = baseParams();
             p.space[0].v[Dur] = 0.4f;
-            p.space[0].v[Rate] = 1.02f;
+            p.space[0].v[Rate] = red;
             p.space[0].pitchGrid = grid;
-            p.space[0].scale = 0;
+            p.space[0].scale = scaleIndex;
             rig.render (p, 0.5, L, R);
             const int a = (int) (0.1 * SR), b = (int) (0.3 * SR);
             return zeroCrossings (L, a, b) / 2.0 / 0.2;
@@ -275,6 +301,8 @@ int main (int argc, char** argv)
         const double off = playedHz ((int) PitchGrid::Off), scale = playedHz ((int) PitchGrid::Scale);
         check (std::abs (off - 441.0 * 1.02) < 5.0 && std::abs (scale - 441.0) < 5.0,
                "grid Scale: rate 1.02 plays at 1 (" + f2 (off) + " Hz off, " + f2 (scale) + " Hz on the grid)");
+        const double pelog = playedHz ((int) PitchGrid::Scale, 12, 1.15f);
+        check (std::abs (pelog - 441.0 * std::exp2 (2.7 / 12.0)) < 4.0, "Pelog sounds between two semitones: " + f2 (pelog) + " Hz (515.4)");
     }
 
     // ---------------------------------------------------------------- region
