@@ -74,9 +74,14 @@ void forEachGridRate (ixi::PitchGrid grid, int scale, F&& f)
             f (rateOfSemitones (ixi::harmonicSemitones (RATE_GRID_LO_ST, k)), (k & (k - 1)) == 0);
         return;
     }
+    if (grid == ixi::PitchGrid::Scale)
+    {
+        // note by note: they may lie between semitones (Pelog)
+        ixi::forEachScaleNote (scale, RATE_GRID_LO_ST, RATE_GRID_HI_ST, [&f] (double st, bool isRoot) { f (rateOfSemitones (st), isRoot); });
+        return;
+    }
     for (int st = (int) RATE_GRID_LO_ST; st <= (int) RATE_GRID_HI_ST; ++st)
-        if (grid == ixi::PitchGrid::Cents || ixi::inScale (st, scale))
-            f (rateOfSemitones ((double) st), ((st % 12) + 12) % 12 == 0);
+        f (rateOfSemitones ((double) st), st % 12 == 0);
 }
 
 /** The next landing rate above (dir > 0) or below (dir < 0) `rate` on the grid, both signs and 0 included (the arrow

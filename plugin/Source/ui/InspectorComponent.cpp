@@ -198,7 +198,7 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     recSourceBox.setTooltip ("What to record: an input of the sound card (in a plugin, of the host), GrainBox's output or both");
     recSourceBox.onChange = [this] { if (! updating) model.setRecSource ((RecSource) recSourceBox.getSelectedItemIndex()); };
     recGainLbl.setText ("Gain");
-    recGain.setRange (kRecGainMinDb, kRecGainMaxDb, 0.1);
+    recGain.setRange (kRecGainMinDb, kRecGainMaxDb, 0.0);   // pixel by pixel (guide §3); shown to 0.1 dB
     recGain.setTooltip ("Level of the chosen source before the meter and Start at (one value per source; double-click = default). "
                         "The GrainBox output sources start at +" + String (kRecOutputLossDb, 1)
                         + " dB, so a recording of the output plays back at the level it had");
@@ -208,7 +208,7 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
         model.setRecGainDb (model.recSource(), (float) recGain.getValue());
     };
     recStartLbl.setText ("Start at");
-    recThreshold.setRange (kRecThresholdOff, 0.0, 1.0);
+    recThreshold.setRange (kRecThresholdOff, 0.0, 0.0);   // pixel by pixel; shown to 1 dB
     recThreshold.setTooltip ("Wait until the sound reaches this level (all the way left = start at once)");
     recThreshold.onValueChange = [this] { if (! updating) model.setRecThresholdDb ((float) recThreshold.getValue()); };
     recBtn.setTooltip ("Start / stop sampling (R): saved to Music/GrainBox/recordings, added to the library and given to the active space");
@@ -217,14 +217,14 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
 
     // ---------------- SESSIONS, then SETTINGS (guide §5: reset to default is the last row of SETTINGS)
     add ({ &sessionsHead, &sessionsBadge, &sessionRow, &settingsHead, &resetBtn });
-    sessionRow.setResetShown (false);
     resetBtn.setTooltip ("Back to the default settings (keeps the samples and the session list)");
     resetBtn.onConfirm = [this] { model.resetToDefault(); };
     // the title lines fold their cards: their parts let the click through to the panel
     for (Component* c : std::initializer_list<Component*> { &samplingHead, &recBadge, &recMeter, &sessionsHead, &sessionsBadge, &settingsHead })
         c->setInterceptsMouseClicks (false, false);
-    sessionRow.onSelect = [this] (int i) { model.notifyToast (model.selectSession (i)); };
-    sessionRow.onRemove = [this] (int i) { model.notifyToast (model.store.remove (i)); rebuildSessions(); };
+    sessionRow.onSelect = [this] (int i) { const auto msg = model.selectSession (i); model.notifyToast (msg, model.store.messageIsError); };
+    sessionRow.onRemove = [this] (int i) { const auto msg = model.store.remove (i); model.notifyToast (msg, model.store.messageIsError); rebuildSessions(); };
+    sessionRow.setNewSessionTooltip ("Start from scratch: the boxes in the default layout, whole sounds, both spaces on, no background images (keeps the samples)");
     sessionRow.onSave = [this] { if (onSaveSession) onSaveSession(); };
     sessionRow.onImport = [this] { if (onImportSession) onImportSession(); };
     sessionRow.onNew = [this] { model.newSession(); };
@@ -246,8 +246,8 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     imageX.setTooltip ("Remove the image");
     imageX.onClick = [this] { model.removeImage (model.activeSpace); };
     amountLbl.setText ("Amount");
-    imageAmount.setRange (0.0, 100.0, 1.0);
-    imageAmount.setDoubleClickReturnValue (true, Model::DEFAULT_IMAGE_AMOUNT * 100.0);
+    imageAmount.setRange (0.0, 100.0, 0.0);   // pixel by pixel; shown to 1 %
+    imageAmount.setDoubleClickReturnValue (true, ixi::BackImage::kDefaultAmount * 100.0);
     imageAmount.setTooltip ("How much of the image is mixed with the background colour (double-click: 35 %)");
     imageAmount.onValueChange = [this] { if (! updating) model.setImageAmount (model.activeSpace, (float) imageAmount.getValue() / 100.0f); };
     fitLbl.setText ("Fit");
@@ -419,7 +419,7 @@ void InspectorContent::syncRecorder()
     const float gdb = model.recGainDb (model.recSource());
     recGain.setDoubleClickReturnValue (true, defaultRecGainDb ((int) model.recSource()));
     recGain.setValue (gdb, dontSendNotification);
-    recGainVal.setText ((gdb > 0.05f ? "+" : "") + String (gdb, 1) + " dB");
+    recGainVal.setText ((gdb > 0.05f ? "+" : "") + String (std::abs (gdb) < 0.05f ? 0.0f : gdb, 1) + " dB");
     const float thr = model.recThresholdDb();
     recThreshold.setValue (thr, dontSendNotification);
     recStartVal.setText (thr <= kRecThresholdOff + 0.5f ? String ("off") : String (roundToInt (thr)) + " dB");

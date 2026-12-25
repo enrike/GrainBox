@@ -86,6 +86,8 @@ public:
     ChoiceToggle spaceSeg { { "A", "B" }, ixi::ui::slate800 };
     ixi::ui::RegionSection region;   // the active space's region (guide §3, as Lauki)
     juce::ComboBox gridBox, scaleBox;
+    juce::Slider recThreshold { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };
+    juce::Slider recGain { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };
     ixi::ui::StyledButton bgBtn[NUM_SPACES];
     ixi::ui::SegmentedToggle& onToggle() { return onRow.seg; }
 
@@ -135,8 +137,6 @@ private:
     Txt recSourceLbl, recStartLbl, recStartVal { ixi::ui::mono (10.0f), ixi::ui::slate700, juce::Justification::centredRight };
     Txt recGainLbl, recGainVal { ixi::ui::mono (10.0f), ixi::ui::slate700, juce::Justification::centredRight };
     juce::ComboBox recSourceBox;
-    juce::Slider recThreshold { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };
-    juce::Slider recGain { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };
     Btn recBtn { {}, Btn::danger(), 12.0f };
     double lastRecTick = 0;
     bool recBlink = false;
@@ -168,6 +168,9 @@ public:
         viewport.setScrollBarsShown (true, false);
         viewport.setScrollBarThickness (8);
         addAndMakeVisible (viewport);
+        // or a click on the panel gives the keyboard to its first menu, which takes the arrows (guide §10)
+        for (juce::Component* c : { (juce::Component*) this, (juce::Component*) &viewport, (juce::Component*) &content })
+            c->setMouseClickGrabsKeyboardFocus (false);
     }
     void paint (juce::Graphics& g) override { g.fillAll (ixi::ui::panel); }
     void resized() override

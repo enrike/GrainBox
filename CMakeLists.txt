@@ -68,7 +68,8 @@ set(GRAINBOX_SOURCES
 target_sources(GrainBox PRIVATE ${GRAINBOX_SOURCES} plugin/Source/StandaloneApp.cpp)
 target_include_directories(GrainBox PRIVATE plugin/Source)
 
-juce_add_binary_data(GrainBoxAssets SOURCES plugin/Resources/ixi_logo.png)
+juce_add_binary_data(GrainBoxAssets SOURCES plugin/Resources/ixi_logo.png
+    "presets/1 Calm.json" "presets/2 Rhythm.json" "presets/3 Melody.json" "presets/4 Extreme.json")
 
 set(GRAINBOX_DEFINITIONS
     JUCE_WEB_BROWSER=0

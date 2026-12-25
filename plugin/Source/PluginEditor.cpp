@@ -241,10 +241,12 @@ bool GrainBoxEditor::keyPressed (const KeyPress& k)
 }
 
 // ---------------------------------------------------------------- files
+static bool isImageFile (const File& f) { return f.hasFileExtension (ixi::BackImage::kExtensions) && ! f.isDirectory(); }
+
 bool GrainBoxEditor::isInterestedInFileDrag (const StringArray& files)
 {
     for (auto& f : files)
-        if (File (f).hasFileExtension ("json;wav;mp3;ogg;flac;aiff;aif;m4a;aac;opus;webm;png;jpg;jpeg") || File (f).isDirectory()) return true;
+        if (isImageFile (File (f)) || File (f).hasFileExtension ("json;wav;mp3;ogg;flac;aiff;aif;m4a;aac;opus;webm") || File (f).isDirectory()) return true;
     return false;
 }
 
@@ -256,50 +258,45 @@ void GrainBoxEditor::filesDropped (const StringArray& paths, int x, int y)
     dragSpace = -1;
     repaint();
     Array<File> files;
+    File image;
     for (auto& p : paths)
     {
-        File f (p);
-        if (f.isDirectory()) files.addArray (f.findChildFiles (File::findFiles, false));
+        const File f (p);
+        if (isImageFile (f)) { if (image == File()) image = f; }   // one per drop
+        else if (f.isDirectory()) files.addArray (f.findChildFiles (File::findFiles, false));   // its pictures are not taken (covers)
         else files.add (f);
     }
-    openFiles (files, target);
+    if (! files.isEmpty()) openFiles (files, target);
+    // the background of the half it was dropped on (decision 31); after a session dropped with it, which brings its own or none
+    if (image != File()) proc.model.loadImageFile (target >= 0 ? target : proc.model.activeSpace, image);
+}
+
+/** After the dialog or a drop: opens the first session added and says both things. */
+void GrainBoxEditor::sessionsImported (int index, const String& msg)
+{
+    auto& m = proc.model;
+    String text = msg;
+    bool isError = m.store.messageIsError;   // of the import; selecting sets it again
+    if (index >= 0)
+    {
+        text = m.selectSession (index) + " " + msg;
+        isError = isError || m.store.messageIsError;
+    }
+    m.notifySessions();
+    m.notifyToast (text, isError);
 }
 
 void GrainBoxEditor::openFiles (const Array<File>& files, int targetSpace)
 {
     auto& model = proc.model;
-    Array<File> audio;
-    String firstKey;
-    StringArray skipped;
-    int count = 0;
-    bool imageDone = false;
+    Array<File> audio, sessions;
     for (auto& f : files)
+        if (! isImageFile (f)) (f.hasFileExtension ("json") ? sessions : audio).add (f);
+    if (! sessions.isEmpty())
     {
-        if (f.hasFileExtension ("png;jpg;jpeg"))
-        {
-            // a picture is the background of the half it was dropped on (decision 31); one per drop
-            if (! imageDone) model.loadImageFile (targetSpace >= 0 ? targetSpace : model.activeSpace, f);
-            imageDone = true;
-            continue;
-        }
-        if (! f.hasFileExtension ("json")) { audio.add (f); continue; }
-        const auto parsed = JSON::parse (f.loadFileAsString());
-        if (! model.store.isSessionObject (parsed)) { skipped.add (f.getFileName()); continue; }
-        {
-            const ScopedLock sl (model.store.lock);
-            model.store.sessions[f.getFileName()] = { f, parsed };
-        }
-        if (firstKey.isEmpty()) firstKey = f.getFileName();
-        ++count;
-    }
-    if (count > 0 || ! skipped.isEmpty())
-    {
-        int index = -1, i = 0;
-        for (auto& [key, e] : model.store.sessions) { if (key == firstKey) index = i; ++i; }
-        String msg = index >= 0 ? model.selectSession (index) : String ("Nothing imported.");
-        if (! skipped.isEmpty()) msg << " Not GrainBox sessions: " << skipped.joinIntoString (", ") << ".";
-        model.notifySessions();
-        model.notifyToast (msg);
+        int index = -1;
+        const auto msg = model.store.importFiles (sessions, index);
+        sessionsImported (index, msg);
     }
     if (! audio.isEmpty()) model.importAudioFiles (audio, targetSpace);
 }
@@ -322,7 +319,7 @@ void GrainBoxEditor::chooseImage()
 {
     chooser = std::make_unique<FileChooser> ("Background image for space " + String (grainbox::kSpaceNames[proc.model.activeSpace]),
                                              File::getSpecialLocation (File::userPicturesDirectory),
-                                             "*.png;*.jpg;*.jpeg;*.PNG;*.JPG;*.JPEG");
+                                             ixi::BackImage::kPatterns);
     SafePointer<GrainBoxEditor> safe (this);
     const int space = proc.model.activeSpace;
     chooser->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles,
@@ -339,7 +336,7 @@ void GrainBoxEditor::saveSession()
     {
         if (safe == nullptr) return;
         safe->proc.model.notifySessions();
-        safe->proc.model.notifyToast (msg);
+        safe->proc.model.notifyToast (msg, safe->proc.model.store.messageIsError);
     });
 }
 
@@ -348,11 +345,6 @@ void GrainBoxEditor::importSession()
     SafePointer<GrainBoxEditor> safe (this);
     proc.model.store.importWithDialog (chooser, lastSessionDir, [safe] (int index, const String& msg)
     {
-        if (safe == nullptr) return;
-        auto& m = safe->proc.model;
-        String text = msg;
-        if (index >= 0) text = m.selectSession (index) + " " + msg;
-        m.notifySessions();
-        m.notifyToast (text);
+        if (safe != nullptr) safe->sessionsImported (index, msg);
     });
 }

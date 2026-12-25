@@ -49,13 +49,14 @@ public:
 
 private:
     void timerCallback() override;
-    void toast (const juce::String& s) override { toastView.show (s); toastView.toFront (false); }
+    void toast (const juce::String& s, bool isError) override { toastView.show (s, isError); toastView.toFront (false); }
     void toggleInspector();
     void toggleGuides();
     void chooseSamples();
     void chooseImage();
     void saveSession();
     void importSession();
+    void sessionsImported (int index, const juce::String& msg);
 
     GrainBoxProcessor& proc;
     ixi::ui::IxiLookAndFeel lnf;

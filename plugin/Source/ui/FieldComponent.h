@@ -65,6 +65,7 @@ private:
 
     Model& model;
     juce::Image guides;
+    ixi::BackImage::Scaled scaledImage[NUM_SPACES];   // each space's image at the size of its half
     float guidesScale = 1.0f;   // the layer is drawn at the display's scale
     juce::String guidesKey;
 

@@ -1,0 +1,137 @@
+{
+  "app": "GrainBox",
+  "version": 1,
+  "savedAt": "2026-12-25T21:00:00.000Z",
+  "spaces": [
+    {
+      "name": "A",
+      "on": true,
+      "clip": {
+        "start": 0.0,
+        "end": 1.0
+      },
+      "boxes": [
+        {
+          "name": "Orange",
+          "x": 0.3212,
+          "y": 1.0
+        },
+        {
+          "name": "Pale orange",
+          "x": 0.875,
+          "y": 0.88
+        },
+        {
+          "name": "Red",
+          "x": 0.33,
+          "y": 0.925
+        },
+        {
+          "name": "Pale red",
+          "x": 0.9,
+          "y": 0.79
+        },
+        {
+          "name": "Blue",
+          "x": 0.5,
+          "y": 0.2
+        },
+        {
+          "name": "Pale blue",
+          "x": 1.0,
+          "y": 0.96
+        },
+        {
+          "name": "Yellow",
+          "x": 1.0,
+          "y": 0.1722
+        },
+        {
+          "name": "Green",
+          "x": 0.5,
+          "y": 0.0733
+        },
+        {
+          "name": "Violet",
+          "x": 0.0067,
+          "y": 0.7998
+        },
+        {
+          "name": "Teal",
+          "x": 0.002,
+          "y": 0.5998
+        }
+      ],
+      "backgroundColor": "#ffffff",
+      "pitchGrid": "harmonic",
+      "scale": "minpenta"
+    },
+    {
+      "name": "B",
+      "on": true,
+      "clip": {
+        "start": 0.0,
+        "end": 1.0
+      },
+      "boxes": [
+        {
+          "name": "Orange",
+          "x": 0.7096,
+          "y": 0.9297
+        },
+        {
+          "name": "Pale orange",
+          "x": 0.75,
+          "y": 0.9
+        },
+        {
+          "name": "Red",
+          "x": 0.4,
+          "y": 0.4
+        },
+        {
+          "name": "Pale red",
+          "x": 1.0,
+          "y": 0.8
+        },
+        {
+          "name": "Blue",
+          "x": 0.5,
+          "y": 0.2
+        },
+        {
+          "name": "Pale blue",
+          "x": 1.0,
+          "y": 0.7
+        },
+        {
+          "name": "Yellow",
+          "x": 1.0,
+          "y": 0.0722
+        },
+        {
+          "name": "Green",
+          "x": 0.5,
+          "y": 0.1
+        },
+        {
+          "name": "Violet",
+          "x": 0.9165,
+          "y": 0.8999
+        },
+        {
+          "name": "Teal",
+          "x": 0.8999,
+          "y": 0.7499
+        }
+      ],
+      "backgroundColor": "#e2e8f0",
+      "pitchGrid": "harmonic",
+      "scale": "minpenta"
+    }
+  ],
+  "activeSpace": "A",
+  "guides": true,
+  "grainMarks": true,
+  "masterVol": 0.0
+}
