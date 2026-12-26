@@ -14,6 +14,7 @@
 
 #include "dsp/GrainEngine.h"
 #include "SampleRecorder.h"
+#include "ixi/look/BackImage.h"
 #include "ixi/session/SessionStore.h"
 
 namespace grainbox
@@ -63,6 +64,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
 juce::String formatValue (int param, float value);
 juce::String formatDb (float db);
 
+constexpr int MAX_SAMPLE_MINUTES = 30;            // longer files are refused (guide §6: a damaged header can claim hours)
 constexpr int NUM_PEAKS = 512;                     // waveform overview of a sample (field and Region)
 // the field colour of each half: A white, B a little darker so the two spaces read apart (decision 24)
 inline const juce::Colour DEFAULT_BACKGROUND[NUM_SPACES] = { juce::Colour (0xffffffff), juce::Colour (0xffe2e8f0) };
@@ -95,7 +97,7 @@ public:
         virtual void settingsChanged() {}
         virtual void sessionsChanged() {}
         virtual void recorderChanged() {}
-        virtual void toast (const juce::String&) {}
+        virtual void toast (const juce::String&, bool /*isError*/) {}
     };
     void addListener (Listener* l) { listeners.add (l); }
     void removeListener (Listener* l) { listeners.remove (l); }
@@ -107,8 +109,35 @@ public:
     std::set<int> selected;                                    // box keys (both spaces)
     int activeSpace = 0;
     std::array<juce::Colour, NUM_SPACES> background { DEFAULT_BACKGROUND[0], DEFAULT_BACKGROUND[1] };
+
+    // background image (guide §3 "Background image"), one per space (decision 31): only seen, never controls the sound.
+    // Linked by the sessions and the plugin state, like the samples; read and scaled off the message and audio threads.
+    struct SpaceImage
+    {
+        juce::String name, path;       // the path stays when the file is not there, so that saving again keeps the link
+        juce::String data;             // only from sessions that carry a copy (data URL, no path): written back as it was
+        juce::String id;               // which picture it is (link and date of the file, or hash of the copy); empty = no image
+        float amount = ixi::BackImage::kDefaultAmount;   // mixed with the background colour, 0 … 1
+        bool crop = false;             // Fit: Stretch (default) | Crop
+        juce::Image image;             // invalid while it is read, or not found
+        float brightness = 1.0f, cover = 1.0f;           // of the picture, for the ink on top
+        bool has() const { return id.isNotEmpty(); }
+        bool valid() const { return image.isValid(); }
+    };
+    std::array<SpaceImage, NUM_SPACES> images;
+    bool isLoadingImage() const { return imageJobs > 0; }
+    /** A PNG or JPG for a space, read in the background: a toast when done (an error when it cannot be read: the image there stays). */
+    void loadImageFile (int space, const juce::File& file);
+    void removeImage (int space);
+    void setImageAmount (int space, float amount);
+    void setImageCrop (int space, bool crop);
+    /** The space reads as dark (colour and image together): white ink on it. */
+    bool isSpaceDark (int space) const;
     bool guidesVisible = true;
     bool grainMarks = true;
+    // cards that fold (guide §3): SAMPLING, SESSIONS, SETTINGS; the first time only SETTINGS is open. Plugin state only.
+    enum FoldCard { FoldSampling, FoldSessions, FoldSettings, NumFoldCards };
+    std::array<bool, NumFoldCards> cardOpen { false, false, true };
     std::atomic<float> cpuLoad { 0.0f };                       // 0..1, set by the processor
 
     SampleItem* getSample (int id);
@@ -176,6 +205,8 @@ public:
     void setRecSource (RecSource s);
     float recThresholdDb() const { return recorder.thresholdDb.load(); }
     void setRecThresholdDb (float db);
+    float recGainDb (RecSource s) const { return recorder.gainDb[(int) s].load(); }
+    void setRecGainDb (RecSource s, float db);
     bool isRecorderActive() const { return recorder.getState() != SampleRecorder::State::Idle; }
     void toggleRecorder();
     void startRecorder();
@@ -188,7 +219,7 @@ public:
     ixi::SessionStore store { "GrainBox" };
     juce::var toSessionJson() const;
     bool applySessionJson (const juce::var& data, const juce::File& sessionFile);
-    juce::String selectSession (int index);        // applies a stored session; returns the toast message
+    juce::String selectSession (int index);        // applies a stored session; returns the toast message (an error: store.messageIsError)
     juce::String lastSessionNote;
     juce::String currentSampleName() const;        // for the suggested session file name
     void newSession();
@@ -202,21 +233,26 @@ public:
     void notifySettings()  { listeners.call ([] (Listener& l) { l.settingsChanged(); }); }
     void notifySessions()  { listeners.call ([] (Listener& l) { l.sessionsChanged(); }); }
     void notifyRecorder()  { listeners.call ([] (Listener& l) { l.recorderChanged(); }); }
-    void notifyToast (const juce::String& s) { listeners.call ([&s] (Listener& l) { l.toast (s); }); }
+    void notifyToast (const juce::String& s, bool isError = false) { listeners.call ([&s, isError] (Listener& l) { l.toast (s, isError); }); }
 
     juce::AudioFormatManager formats;
 
 private:
     void timerCallback() override;
+    void defaultSettings();                        // new session and reset to default
     enum class LoadKind { Restore, User, Recording };
     void loadFilesAsync (juce::Array<juce::File> files, LoadKind kind, int targetSpace);
-    void onFilesLoaded (std::vector<std::unique_ptr<SampleItem>> items, LoadKind kind, int targetSpace);
+    void onFilesLoaded (std::vector<std::unique_ptr<SampleItem>> items, LoadKind kind, int targetSpace, const juce::StringArray& problems);
     SampleItem* findSample (const SampleRef& ref);
     int relinkPending();
     void retire (std::unique_ptr<SampleItem> item);
     void pushSpaceSample (int space);
     void setAxis (int space, int box, bool yAxis, float v, bool notifyHost);
-    void applyLook (const juce::var& settings);
+    void applyLook (const juce::var& session, const juce::File& sessionFile, bool keepImages);
+    void readImage (int space, std::function<ixi::BackImage::Picture()> read, std::function<void (ixi::BackImage::Picture)> done);
+    void setImage (int space, const ixi::BackImage::Picture&);
+    juce::var imageToJson (int space) const;
+    void imageFromJson (int space, const juce::var&, const juce::File& sessionFile);
 
     GrainEngine& engine;
     juce::AudioProcessorValueTreeState& apvts;
@@ -228,6 +264,11 @@ private:
     std::vector<int> freeSampleSlots;
     bool restoringState = false;
     int loadingJobs = 0;
+    std::array<int, NUM_SPACES> imageRequest {};   // only the last request of each space counts
+    int imageJobs = 0;
+    juce::StringArray missingImages;               // of the session being applied
+    bool lastSessionMisses = false;                // a sample or an image not found
+    bool lastSessionSilent = false;                // a preset with no sound in either space: the next one loaded goes to both
 
     // retired samples: freed once no grain uses them (status.retiredRefs == 0 after a few blocks)
     std::vector<std::unique_ptr<SampleItem>> graveyard;

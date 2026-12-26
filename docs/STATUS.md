@@ -2,7 +2,7 @@
 
 Native (JUCE) port of grainBox (ixi software, 2004, SuperCollider 3).
 
-## Where we are (2026-12-17)
+## History
 
 - `main` (initial commit: README + LICENSE) and `first-version` are on GitHub. The branch build (Linux Standalone)
   passes: run 49982582997, artifact `GrainBox-first-version-Linux` (17083676477). The first run failed: the
@@ -13,7 +13,7 @@ Native (JUCE) port of grainBox (ixi software, 2004, SuperCollider 3).
   - engine (`dsp/GrainEngine`): two spaces, TGrains-style grains, random modulation, the original's reverb per
     space, fades, grain events for the UI;
   - model, processor, editor: the field in two halves (waveform, grain marks, boxes, connections, selection mark,
-    tooltips, drag label), the panel (SPACE with Region, SAMPLING, SETTINGS & SESSIONS), top bar
+    tooltips, drag label), the panel (SPACE with Region, SAMPLING, SESSIONS, SETTINGS), top bar
     (Play / Stop, CPU and grains badge, meters, Vol, Rec WAV), Help, keys, drag and drop per half, sessions,
     plugin state;
   - tests: engine (44.1 / 48 / 96 kHz), plugin (processor + model + editor, keys, mouse, sessions, state,
@@ -43,12 +43,45 @@ Native (JUCE) port of grainBox (ixi software, 2004, SuperCollider 3).
   `next`): Lauki's ruler of ticks on the left at the marks the Red box lands on, labels every 1 / 2 / 3 / 6 / 12 st
   per octave, one rule (`centsStepAt`, 3 px) for the ruler and the snapping; snapshot `editor_cents.png` in the tests.
 
+- **v0.1.0 released** (2026-12-17): https://github.com/enrike/GrainBox/releases/tag/v0.1.0, tag on `main` 5228a8e
+  (after the Cents fix, PR #2), packages for Linux, macOS (unsigned) and Windows. The tag build's macOS job first
+  found no GitHub runner (capacity) and was cancelled; re-running the failed jobs passed and made the Release.
+
+- After v0.1.0 (on `next`, local): the robustness fixes from Slicer's code review (decision 26): host bypass =
+  silence, output channels from the output bus, empty Rec WAV deleted, long / huge files refused and loaded in
+  chunks, SAMPLING recorder safe before prepare, the guide's newer `IxiUiKit.h`; new robustness tests; ASan + UBSan
+  and TSan runs.
+- SAMPLING **Gain** per source (guide §6, decision 28): -24 … +24 dB, GrainBox output sources +14.1 dB by default (the
+  measured loss), saved in the plugin state; tests for the defaults, the gain on the meter, the ramp and the state.
+- **Full screen** (guide §3, decision 29): Full Screen button, V / F11, Esc leaves without stopping, Exit Full Screen
+  near the top; the guide's `templates/standalone/` full screen in the Standalone (checked with KWin and openbox),
+  the field fills the window in a plugin; tests.
+- **Cards that fold** (guide §3 / §5, decision 30): SETTINGS & SESSIONS split into SESSIONS and SETTINGS; SAMPLING,
+  SESSIONS and SETTINGS fold on their title line, kept in the plugin state; tests.
+- **Background image** (guide §3, decision 31): one per space (Image A / B, Amount, Fit in SETTINGS; dropped on a
+  half), a copy in the sessions, each image once in the plugin state; help; tests.
+
+- **Guide: 3cbcb46** (the guide commit GrainBox is up to date with, guide §1 "Stay in sync").
+
+## Where it stands (2026-12-25) and the next step
+
+- `next` (fadd681, not in `main` yet) holds, since v0.1.0: robustness fixes, decision 27, SAMPLING Gain, full screen, folding
+  cards, background image per space, the common line in `CLAUDE.md`.
+- **`session-presets`** (from `next`) brings GrainBox in line with the guide; merging it brings `next` too:
+  - the background image linked, not copied, in sessions and in the plugin state; what was saved before still opens
+    (decision 31); `new session` removes it and puts every setting back to default, as the other apps;
+  - `SessionStore.h`, `SessionRow.h`, `BackImage.h`, `PitchGrid.h`, `Toast.h`, `IxiUiKit.h` and `tsan-build.sh` identical to the templates;
+  - the four presets (decision 32); seven more scales and the real Pelog (decision 33); errors in red, 5 s; sliders
+    pixel by pixel; the panel does not take the keyboard, and the shortcuts work after Esc (decision 34);
+  - tests for all of it, also with plugin states saved by v0.1.0 and by `next` (`plugin/tests/data/state_*.xml`).
+- Checked here: engine (44.1 / 48 / 96 kHz), plugin and host tests, ASan + UBSan, TSan, the g++-11 build.
+- **For the next release's notes**: automation of **Scale** recorded in a DAW may pick another scale (16 choices now, 9 before).
+- Not done: the folding title lines are still GrainBox's own, not the template's `FoldHead` (they look and work the same).
+- Next: the owner listens to the presets and tries the build; merge only when they say "mergea".
+
 ## Open
 
 - Design decisions (§6 of `docs/DESIGN-REVIEW.md`): written in the guide (merged: ixi-juce-guide PR #21, main e24aa7e); the other apps'
   sessions were told what to change (their replies are information for the owner).
-- The owner tries the Linux Standalone of v0.1.0 and gives feedback. Full build (three platforms) only on request:
-  `gh api -X POST repos/enrike/GrainBox/actions/workflows/build.yml/dispatches -f ref=first-version`.
-- Merge `first-version` only when the owner says "mergea" (REST API, CLAUDE.md); then the v0.1.0 tag by the owner.
 - Notes for the guide (in `docs/DECISIONS.md`) to be brought to ixi-juce-guide.
 - Ideas left for later (not in v0.1.0): automatic motion of the boxes (decision 19), MIDI (decision 15).

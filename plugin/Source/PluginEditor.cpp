@@ -1,6 +1,7 @@
 // GrainBox — editor. SPDX-License-Identifier: GPL-3.0-or-later
 #include "PluginEditor.h"
 #include "ui/HeldKeys.h"
+#include "ixi/standalone/FullScreen.h"
 
 using namespace juce;
 using namespace grainbox;
@@ -13,17 +14,22 @@ GrainBoxEditor::GrainBoxEditor (GrainBoxProcessor& p)
     addAndMakeVisible (topBar);
     addAndMakeVisible (field);
     addAndMakeVisible (inspector);
+    addChildComponent (exitFullBtn);
+    exitFullBtn.setTooltip ("Back to the top bar and the panel (Esc, V or F11)");
+    exitFullBtn.onClick = [this] { setFullScreen (false); };
     addChildComponent (help);
     addChildComponent (toastView);
     toastView.relayout = [this] { toastView.placeIn (field.getBounds()); };
 
     topBar.onHelp = [this] { help.setVisible (! help.isVisible()); if (help.isVisible()) help.toFront (false); };
     topBar.onToggleInspector = [this] { toggleInspector(); };
+    topBar.onFullScreen = [this] { setFullScreen (true); };
     auto& c = inspector.content;
     c.onToggleGuides = [this] { toggleGuides(); };
     c.onLoadSamples = [this] { chooseSamples(); };
     c.onSaveSession = [this] { saveSession(); };
     c.onImportSession = [this] { importSession(); };
+    c.onLoadImage = [this] { chooseImage(); };
     proc.model.addListener (this);
 
     setWantsKeyboardFocus (true);
@@ -42,6 +48,7 @@ GrainBoxEditor::GrainBoxEditor (GrainBoxProcessor& p)
 
 GrainBoxEditor::~GrainBoxEditor()
 {
+    setFullScreen (false);
     proc.model.removeListener (this);
     setLookAndFeel (nullptr);
 }
@@ -63,8 +70,8 @@ void GrainBoxEditor::paintOverChildren (Graphics& g)
     }
     g.setColour (ixi::ui::slate900);
     g.setFont (ixi::ui::sans (18.0f));
-    g.drawText (dragSpace >= 0 ? "Drop audio files (space " + String (grainbox::kSpaceNames[dragSpace]) + ") or .json sessions"
-                               : String ("Drop audio files or .json sessions"), getLocalBounds(), Justification::centred);
+    g.drawText (dragSpace >= 0 ? "Drop audio files or an image (space " + String (grainbox::kSpaceNames[dragSpace]) + ") or .json sessions"
+                               : String ("Drop audio files, an image or .json sessions"), getLocalBounds(), Justification::centred);
 }
 
 void GrainBoxEditor::fileDragMove (const StringArray&, int x, int y)
@@ -77,6 +84,14 @@ void GrainBoxEditor::fileDragMove (const StringArray&, int x, int y)
 void GrainBoxEditor::resized()
 {
     auto r = getLocalBounds();
+    exitFullBtn.setBounds (getWidth() - 14 - 128, 10, 128, 26);
+    if (fullScreen)
+    {
+        field.setBounds (r);
+        help.setBounds (r);
+        if (toastView.isVisible()) toastView.placeIn (field.getBounds());
+        return;
+    }
     topBar.setBounds (r.removeFromTop (44));
     if (inspectorVisible)
     {
@@ -97,6 +112,39 @@ void GrainBoxEditor::toggleInspector()
     resized();
 }
 
+void GrainBoxEditor::setFullScreen (bool on)
+{
+    if (on == fullScreen) return;
+    fullScreen = on;
+    topBar.setVisible (! on);
+    inspector.setVisible (! on && inspectorVisible);
+    if (! on) exitFullBtn.setVisible (false);
+    resized();
+    // the standalone takes the whole screen (guide template); in a plugin the window is the host's, the field fills it
+    ixi::setWindowFullScreen (*this, proc.wrapperType, on);
+    if (on) proc.model.notifyToast (String::fromUTF8 ("Full screen \xc2\xb7 Esc or V: back"));
+    grabKeyboardFocus();
+}
+
+void GrainBoxEditor::toggleFullScreenKey()
+{
+    if (fullKeyDown) return;   // auto-repeat of a held key
+    fullKeyDown = true;
+    setFullScreen (! fullScreen);
+}
+
+void GrainBoxEditor::updateExitButton (Point<int> mouse, bool buttonDown)
+{
+    // a press on the button itself keeps it (it clicks on release); any other drag hides it
+    const bool show = fullScreen && ! help.isVisible() && getLocalBounds().contains (mouse) && mouse.y < 60
+                      && (! buttonDown || exitFullBtn.isMouseButtonDown());
+    if (show != exitFullBtn.isVisible())
+    {
+        exitFullBtn.setVisible (show);
+        if (show) exitFullBtn.toFront (false);
+    }
+}
+
 void GrainBoxEditor::toggleGuides()
 {
     proc.model.guidesVisible = ! proc.model.guidesVisible;
@@ -108,7 +156,8 @@ void GrainBoxEditor::timerCallback()
 {
     topBar.tick();
     inspector.content.tick();
-    maximise.remember (*this);
+    if (! fullScreen) maximise.remember (*this);   // not the full-screen bounds (guide §3)
+    else updateExitButton (getMouseXYRelative(), ModifierKeys::currentModifiers.isAnyMouseButtonDown());
     keyStateChanged (false);
     if (! focusedOnce && isShowing())   // once: the keys work without clicking first
     {
@@ -121,6 +170,13 @@ void GrainBoxEditor::timerCallback()
 bool GrainBoxEditor::keyStateChanged (bool)
 {
     if (spaceDown && ! isKeyReallyDown (' ')) spaceDown = false;
+    // V / F11 held repeat: ignored until released, or full screen would go in and out (guide §3)
+    if (fullKeyDown && ! isKeyReallyDown ('v') && ! KeyPress::isKeyCurrentlyDown ('V') && ! KeyPress::isKeyCurrentlyDown (KeyPress::F11Key)
+        #if JUCE_LINUX || JUCE_BSD
+        && ! isKeyReallyDown (0xffc8)   // XK_F11
+        #endif
+       )
+        fullKeyDown = false;
     return false;
 }
 
@@ -131,13 +187,15 @@ bool GrainBoxEditor::keyPressed (const KeyPress& k)
     if (k == KeyPress::escapeKey)
     {
         if (help.isVisible()) { help.setVisible (false); return true; }
-        unfocusAllComponents();
+        if (fullScreen) { setFullScreen (false); return true; }   // the first Esc only leaves: the sound goes on
+        grabKeyboardFocus();           // also out of a text box; with nothing focused the keys would not reach the editor (guide §10)
         model.setPlaying (false);      // every sound fades out (as Space)
         topBar.tick();
         return true;
     }
     if (dynamic_cast<TextEditor*> (Component::getCurrentlyFocusedComponent()) != nullptr && ! help.isVisible()) return false;
     const juce_wchar ch = CharacterFunctions::toLowerCase (k.getTextCharacter());
+    if (k.isKeyCode (KeyPress::F11Key) && ! mods.isAnyModifierKeyDown()) { toggleFullScreenKey(); return true; }
     if (help.isVisible())
     {
         if (ch == 'h' || ch == '?') { help.setVisible (false); return true; }
@@ -175,6 +233,7 @@ bool GrainBoxEditor::keyPressed (const KeyPress& k)
     {
         case 'h': case '?': help.setVisible (true); help.toFront (false); return true;
         case 'g': toggleGuides(); return true;
+        case 'v': toggleFullScreenKey(); return true;
         case 'r': model.toggleRecorder(); return true;
         default: break;
     }
@@ -182,10 +241,12 @@ bool GrainBoxEditor::keyPressed (const KeyPress& k)
 }
 
 // ---------------------------------------------------------------- files
+static bool isImageFile (const File& f) { return f.hasFileExtension (ixi::BackImage::kExtensions) && ! f.isDirectory(); }
+
 bool GrainBoxEditor::isInterestedInFileDrag (const StringArray& files)
 {
     for (auto& f : files)
-        if (File (f).hasFileExtension ("json;wav;mp3;ogg;flac;aiff;aif;m4a;aac;opus;webm") || File (f).isDirectory()) return true;
+        if (isImageFile (File (f)) || File (f).hasFileExtension ("json;wav;mp3;ogg;flac;aiff;aif;m4a;aac;opus;webm") || File (f).isDirectory()) return true;
     return false;
 }
 
@@ -197,42 +258,45 @@ void GrainBoxEditor::filesDropped (const StringArray& paths, int x, int y)
     dragSpace = -1;
     repaint();
     Array<File> files;
+    File image;
     for (auto& p : paths)
     {
-        File f (p);
-        if (f.isDirectory()) files.addArray (f.findChildFiles (File::findFiles, false));
+        const File f (p);
+        if (isImageFile (f)) { if (image == File()) image = f; }   // one per drop
+        else if (f.isDirectory()) files.addArray (f.findChildFiles (File::findFiles, false));   // its pictures are not taken (covers)
         else files.add (f);
     }
-    openFiles (files, target);
+    if (! files.isEmpty()) openFiles (files, target);
+    // the background of the half it was dropped on (decision 31); after a session dropped with it, which brings its own or none
+    if (image != File()) proc.model.loadImageFile (target >= 0 ? target : proc.model.activeSpace, image);
+}
+
+/** After the dialog or a drop: opens the first session added and says both things. */
+void GrainBoxEditor::sessionsImported (int index, const String& msg)
+{
+    auto& m = proc.model;
+    String text = msg;
+    bool isError = m.store.messageIsError;   // of the import; selecting sets it again
+    if (index >= 0)
+    {
+        text = m.selectSession (index) + " " + msg;
+        isError = isError || m.store.messageIsError;
+    }
+    m.notifySessions();
+    m.notifyToast (text, isError);
 }
 
 void GrainBoxEditor::openFiles (const Array<File>& files, int targetSpace)
 {
     auto& model = proc.model;
-    Array<File> audio;
-    String firstKey;
-    StringArray skipped;
-    int count = 0;
+    Array<File> audio, sessions;
     for (auto& f : files)
+        if (! isImageFile (f)) (f.hasFileExtension ("json") ? sessions : audio).add (f);
+    if (! sessions.isEmpty())
     {
-        if (! f.hasFileExtension ("json")) { audio.add (f); continue; }
-        const auto parsed = JSON::parse (f.loadFileAsString());
-        if (! model.store.isSessionObject (parsed)) { skipped.add (f.getFileName()); continue; }
-        {
-            const ScopedLock sl (model.store.lock);
-            model.store.sessions[f.getFileName()] = { f, parsed };
-        }
-        if (firstKey.isEmpty()) firstKey = f.getFileName();
-        ++count;
-    }
-    if (count > 0 || ! skipped.isEmpty())
-    {
-        int index = -1, i = 0;
-        for (auto& [key, e] : model.store.sessions) { if (key == firstKey) index = i; ++i; }
-        String msg = index >= 0 ? model.selectSession (index) : String ("Nothing imported.");
-        if (! skipped.isEmpty()) msg << " Not GrainBox sessions: " << skipped.joinIntoString (", ") << ".";
-        model.notifySessions();
-        model.notifyToast (msg);
+        int index = -1;
+        const auto msg = model.store.importFiles (sessions, index);
+        sessionsImported (index, msg);
     }
     if (! audio.isEmpty()) model.importAudioFiles (audio, targetSpace);
 }
@@ -251,6 +315,20 @@ void GrainBoxEditor::chooseSamples()
                           });
 }
 
+void GrainBoxEditor::chooseImage()
+{
+    chooser = std::make_unique<FileChooser> ("Background image for space " + String (grainbox::kSpaceNames[proc.model.activeSpace]),
+                                             File::getSpecialLocation (File::userPicturesDirectory),
+                                             ixi::BackImage::kPatterns);
+    SafePointer<GrainBoxEditor> safe (this);
+    const int space = proc.model.activeSpace;
+    chooser->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles,
+                          [safe, space] (const FileChooser& fc)
+                          {
+                              if (safe != nullptr && fc.getResult() != File()) safe->proc.model.loadImageFile (space, fc.getResult());
+                          });
+}
+
 void GrainBoxEditor::saveSession()
 {
     SafePointer<GrainBoxEditor> safe (this);
@@ -258,7 +336,7 @@ void GrainBoxEditor::saveSession()
     {
         if (safe == nullptr) return;
         safe->proc.model.notifySessions();
-        safe->proc.model.notifyToast (msg);
+        safe->proc.model.notifyToast (msg, safe->proc.model.store.messageIsError);
     });
 }
 
@@ -267,11 +345,6 @@ void GrainBoxEditor::importSession()
     SafePointer<GrainBoxEditor> safe (this);
     proc.model.store.importWithDialog (chooser, lastSessionDir, [safe] (int index, const String& msg)
     {
-        if (safe == nullptr) return;
-        auto& m = safe->proc.model;
-        String text = msg;
-        if (index >= 0) text = m.selectSession (index) + " " + msg;
-        m.notifySessions();
-        m.notifyToast (text);
+        if (safe != nullptr) safe->sessionsImported (index, msg);
     });
 }

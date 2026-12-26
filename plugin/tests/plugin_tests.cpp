@@ -5,6 +5,7 @@
 #include <JuceHeader.h>
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+#include <BinaryData.h>
 
 using namespace juce;
 using namespace grainbox;
@@ -53,7 +54,16 @@ struct Runner : private Timer
     MemoryBlock state;
     var savedSession;
     std::function<void()> onDone;
-    struct ToastCatcher : Model::Listener { String last; void toast (const String& t) override { last = t; } } toasts;
+    File broken;
+    bool brokenIsFlac = false;
+    struct ToastCatcher : Model::Listener
+    {
+        String last; bool lastIsError = false;
+        void toast (const String& t, bool isError) override { last = t; lastIsError = isError; }
+    } toasts;
+    std::unique_ptr<GrainBoxProcessor> imgProc, imgProc2;
+    File png, bad;
+    var imageJson;
 
     float render (int blocks, GrainBoxProcessor& p)
     {
@@ -112,6 +122,8 @@ struct Runner : private Timer
     {
         if (proc != nullptr) proc->model.removeListener (&toasts);
         editor.reset();
+        imgProc.reset();
+        imgProc2.reset();
         proc2.reset();
         proc.reset();
         dir.deleteRecursively();
@@ -120,6 +132,49 @@ struct Runner : private Timer
     }
 
     static bool near (float a, float b, float tol = 1e-4f) { return std::abs (a - b) <= tol; }
+
+    File picture (const String& name, int w, int h, Colour left, Colour right)
+    {
+        Image img (Image::RGB, w, h, true);
+        {
+            Graphics g (img);
+            g.fillAll (left);
+            g.setColour (right);
+            g.fillRect (w / 2, 0, w - w / 2, h);
+        }
+        auto f = dir.getChildFile (name);
+        f.deleteFile();
+        FileOutputStream os (f);
+        PNGImageFormat().writeImageToStream (img, os);
+        return f;
+    }
+
+    /** A plugin state saved by an earlier version (plugin/tests/data), with its samples in the test data folder. */
+    static void restoreOldState (GrainBoxProcessor& p, const String& name)
+    {
+        const File data (GRAINBOX_TEST_DATA);
+        const auto text = data.getChildFile (name).loadFileAsString().replace ("@DATA@", data.getFullPathName().replaceCharacter ('\\', '/'));
+        const auto xml = parseXML (text);
+        check (xml != nullptr, name + " is there");
+        MemoryBlock mb;
+        if (xml != nullptr) AudioProcessor::copyXmlToBinary (*xml, mb);
+        p.setStateInformation (mb.getData(), (int) mb.getSize());
+    }
+
+    static StringArray presetNames() { return { "1 Calm", "2 Rhythm", "3 Melody", "4 Extreme" }; }
+
+    /** Full scale and rich in harmonics: the loudest thing to give the presets. */
+    File loudSaw()
+    {
+        auto f = dir.getChildFile ("saw.wav");
+        f.deleteFile();
+        std::unique_ptr<OutputStream> os = std::make_unique<FileOutputStream> (f);
+        auto w = WavAudioFormat().createWriterFor (os, AudioFormatWriterOptions {}.withSampleRate (48000).withNumChannels (1).withBitsPerSample (24));
+        AudioBuffer<float> b (1, 96000);
+        for (int i = 0; i < b.getNumSamples(); ++i) b.setSample (0, i, 0.999f * (2.0f * (float) std::fmod (i * 110.0 / 48000.0, 1.0) - 1.0f));
+        w->writeFromAudioSampleBuffer (b, 0, b.getNumSamples());
+        return f;
+    }
 
     // a point of the field with no box, near the top left corner of a half
     Point<float> emptyPoint (FieldComponent& field, int space) const
@@ -227,6 +282,47 @@ struct Runner : private Timer
                 snapshot ("editor_noguides.png");
                 editor->keyPressed (KeyPress ('g', {}, 'g'));
                 check (m.guidesVisible, "G shows them again");
+                // ---- full screen (guide §3): only the field; V / F11 / Esc; the first Esc keeps the sound
+                {
+                    auto& bar = editor->getTopBar();
+                    check (bar.fullScreenButtonShown(), "Full Screen button in the top bar at 1280 px");
+                    editor->keyPressed (KeyPress ('v', {}, 'v'));
+                    editor->keyPressed (KeyPress ('v', {}, 'v'));   // auto-repeat of the held key
+                    check (editor->isFullScreen() && ! bar.isVisible() && ! editor->getInspector().isVisible()
+                               && field.getBounds() == editor->getLocalBounds(),
+                           "V: full screen, only the field, held V ignored (" + field.getBounds().toString() + ")");
+                    editor->keyStateChanged (false);   // released
+                    check (editor->getToast().isVisible() && editor->getToast().text.startsWith ("Full screen"), "a toast says how to come back");
+                    editor->updateExitButton ({ editor->getWidth() / 2, 400 }, false);
+                    check (! editor->exitButtonShown(), "Exit Full Screen hidden with the pointer away from the top");
+                    editor->updateExitButton ({ editor->getWidth() / 2, 30 }, false);
+                    check (editor->exitButtonShown(), "shown with the pointer within 60 px of the top");
+                    snapshot ("editor_fullscreen.png");
+                    editor->updateExitButton ({ editor->getWidth() / 2, 30 }, true);
+                    check (! editor->exitButtonShown(), "hidden while something is dragged");
+                    editor->keyPressed (KeyPress ('h', {}, 'h'));
+                    check (editor->getHelp().isVisible() && editor->getHelp().getBounds() == editor->getLocalBounds(), "Help works in full screen");
+                    editor->keyPressed (KeyPress (KeyPress::escapeKey));
+                    check (! editor->getHelp().isVisible() && editor->isFullScreen(), "Esc closes the help first");
+                    editor->keyPressed (KeyPress (KeyPress::escapeKey));
+                    check (! editor->isFullScreen() && m.isPlaying() && bar.isVisible() && editor->getInspector().isVisible()
+                               && field.getY() == 44 && field.getRight() < editor->getInspector().getX(),
+                           "Esc leaves full screen, the sound goes on, the bar and the panel are back");
+                    editor->keyPressed (KeyPress (KeyPress::F11Key));
+                    check (editor->isFullScreen(), "F11: full screen");
+                    editor->keyStateChanged (false);
+                    editor->keyPressed (KeyPress (KeyPress::F11Key));
+                    check (! editor->isFullScreen(), "F11 again: back");
+                    editor->keyStateChanged (false);
+                    editor->keyPressed (KeyPress ('v', {}, 'v'));
+                    editor->keyStateChanged (false);
+                    editor->keyPressed (KeyPress ('v', {}, 'v'));
+                    editor->keyStateChanged (false);
+                    check (! editor->isFullScreen() && ! editor->exitButtonShown(), "V again: back");
+                    editor->setSize (900, 600);
+                    check (! bar.fullScreenButtonShown(), "the Full Screen button hides when the bar has no room");
+                    editor->setSize (1280, 820);
+                }
                 editor->keyPressed (KeyPress ('h', {}, 'h'));
                 check (editor->getHelp().isVisible(), "H opens the help");
                 snapshot ("help.png");
@@ -397,6 +493,9 @@ struct Runner : private Timer
                 check (layout && m.library.size() == 2, "new session: the default layout, the library kept");
                 check (m.isSpaceOn (1) && near (m.region (1).first, 0.0f) && near (m.region (1).second, 1.0f), "new session: B on, whole sound");
                 check (m.isPlaying(), "new session does not stop play");
+                check (m.background[0] == DEFAULT_BACKGROUND[0] && m.background[1] == DEFAULT_BACKGROUND[1] && m.grainMarks && m.guidesVisible
+                           && m.pitchGrid (1) == ixi::PitchGrid::Off && m.scaleIndex (1) == ixi::kDefaultScale && near (m.param ("masterVolume"), 0.0f),
+                       "new session: the default settings (colours, grids, grain marks, master volume)");
                 check (m.applySessionJson (savedSession, {}), "session applies");
                 check (near (m.boxPos (0, 4).x, 0.9f, 1e-3f) && near (m.spaceParam (0, Centre), 0.9f, 1e-3f), "Blue A restored (and its parameter)");
                 check (near (m.boxPos (1, 2).x, 0.15f, 1e-3f), "unused axis restored (Red B x)");
@@ -448,6 +547,10 @@ struct Runner : private Timer
                 m.setSpaceOn (1, true);
                 m.moveBoxes ({ { boxKey (1, 0), { 0.3f, 0.7f } } });
                 m.setActiveSpace (1);
+                m.setRecGainDb (RecSource::Input2, -3.5f);
+                editor->getInspector().content.setCardOpen (Model::FoldSampling, true);
+                editor->getInspector().content.setCardOpen (Model::FoldSettings, false);
+                m.setRecGainDb (RecSource::InputPlusOutput, 9.0f);
                 proc->getStateInformation (state);
                 proc2 = std::make_unique<GrainBoxProcessor>();
                 proc2->prepareToPlay (44100, 256);
@@ -466,6 +569,15 @@ struct Runner : private Timer
                 check (m2.isPlaying() && m2.isSpaceOn (1), "state: play, B on");
                 check (m2.background[1] == Colour (0xff223344) && m2.background[0] == DEFAULT_BACKGROUND[0], "state: the backgrounds");
                 check (m2.pitchGrid (1) == ixi::PitchGrid::Scale && m2.scaleIndex (1) == 1, "state: B's pitch grid");
+                check (near (m2.recGainDb (RecSource::Input2), -3.5f) && near (m2.recGainDb (RecSource::InputPlusOutput), 9.0f)
+                           && near (m2.recGainDb (RecSource::Output), kRecOutputLossDb) && near (m2.recGainDb (RecSource::Input1), 0.0f),
+                       "state: the SAMPLING Gain of each source");
+                check (m2.cardOpen[Model::FoldSampling] && ! m2.cardOpen[Model::FoldSessions] && ! m2.cardOpen[Model::FoldSettings],
+                       "state: the folding cards as they were left");
+                editor->getInspector().content.setCardOpen (Model::FoldSampling, false);
+                editor->getInspector().content.setCardOpen (Model::FoldSettings, true);
+                m.setRecGainDb (RecSource::Input2, 0.0f);
+                m.setRecGainDb (RecSource::InputPlusOutput, kRecOutputLossDb);
                 check (m2.activeSpace == 1, "state: the active space");
                 check (m2.store.sessions.count ("grainbox-test.json") == 1, "state: the session menu");
                 check (m2.spaceSample (0) != nullptr && m2.spaceSample (0)->name == "amiu"
@@ -512,13 +624,62 @@ struct Runner : private Timer
                 check (m.library.back()->name == "rec-001", "recording rec-001 in the library");
                 check (m.spaceSample (0) != nullptr && m.spaceSample (0)->name == "rec-001", "and in the active space (A)");
                 check (m.library.back()->duration > 0.9, "about 1 s long (" + String (m.library.back()->duration, 2) + ")");
+                {
+                    // SAMPLING Gain: with the default boxes the output's recording keeps the sound's level (within 2 dB)
+                    auto rmsDb = [] (const SampleItem& it)
+                    {
+                        double e = 0;
+                        for (float v : it.data->mono) e += (double) v * v;
+                        return 20.0 * std::log10 (std::max (1e-12, std::sqrt (e / (double) std::max<size_t> (1, it.data->mono.size()))));
+                    };
+                    const double a = rmsDb (*m.library[0]), b = rmsDb (*m.library.back());
+                    check (std::abs (a - b) < 2.0, "the output sampled at the default Gain keeps the sound's level ("
+                                                       + String (a, 1) + " / " + String (b, 1) + " dBFS)");
+                }
                 // ---- Rec WAV
                 File out;
                 String err;
                 check (proc->startRecording (out, err), "Rec WAV starts " + err);
                 render (40, *proc);
-                proc->stopRecording();
-                check (out.getSize() > 40 * 512 * 6, "Rec WAV wrote " + String (out.getSize()) + " bytes");
+                check (proc->stopRecording(), "Rec WAV stops with frames written");
+                {
+                    // 24-bit stereo, every frame rendered while recording
+                    std::unique_ptr<AudioFormatReader> rd (WavAudioFormat().createReaderFor (new FileInputStream (out), true));
+                    check (rd != nullptr && rd->bitsPerSample == 24 && rd->numChannels == 2 && rd->lengthInSamples == 40 * buf.getNumSamples(),
+                           "Rec WAV: 24-bit stereo, " + String (rd != nullptr ? rd->lengthInSamples : 0) + " frames");
+                }
+                // nothing rendered while recording (engine not running): no file, "Nothing was recorded."
+                File empty;
+                check (proc->startRecording (empty, err) && ! proc->stopRecording() && ! empty.existsAsFile(),
+                       "Rec WAV with no frames: the empty file is deleted");
+                // ---- cards that fold (guide §3): SAMPLING and SESSIONS closed the first time, SETTINGS open
+                {
+                    auto& ic = editor->getInspector().content;
+                    check (! ic.isCardOpen (Model::FoldSampling) && ! ic.isCardOpen (Model::FoldSessions) && ic.isCardOpen (Model::FoldSettings)
+                               && ! ic.samplingControlsShown() && ! ic.sessionRow.isVisible() && ic.resetBtn.isVisible(),
+                           "first time: SAMPLING and SESSIONS closed, SETTINGS open (reset to default in it)");
+                    check (ic.sessionsBadgeShown() && ic.sessionsBadgeText().isNotEmpty(), "SESSIONS closed: a badge with the session ("
+                                                                                              + ic.sessionsBadgeText() + ")");
+                    const int h0 = ic.idealHeight();
+                    auto click = [&ic] (Point<int> p) { ic.mouseUp (mouseAt (ic, p.toFloat())); };
+                    click (ic.foldLine (Model::FoldSampling).getCentre());
+                    check (ic.isCardOpen (Model::FoldSampling) && ic.samplingControlsShown() && ic.idealHeight() > h0,
+                           "a click on SAMPLING's title line opens it");
+                    click (ic.foldLine (Model::FoldSessions).getCentre().translated (60, 0));
+                    check (ic.isCardOpen (Model::FoldSessions) && ic.sessionRow.isVisible() && ! ic.sessionsBadgeShown(),
+                           "SESSIONS opens (anywhere on its line); its badge hides");
+                    snapshot ("panel_open@2x.png", 2.0f);
+                    click (ic.foldLine (Model::FoldSampling).getCentre());
+                    click (ic.foldLine (Model::FoldSessions).getCentre());
+                    click (ic.foldLine (Model::FoldSettings).getCentre());
+                    check (! ic.isCardOpen (Model::FoldSettings) && ! ic.resetBtn.isVisible() && ic.idealHeight() < h0, "SETTINGS folds too");
+                    m.setRecSource (RecSource::Output);
+                    editor->keyPressed (KeyPress ('r', {}, 'r'));
+                    check (m.isRecorderActive() && ! ic.isCardOpen (Model::FoldSampling), "R samples with SAMPLING closed, and does not open it");
+                    editor->keyPressed (KeyPress ('r', {}, 'r'));
+                    click (ic.foldLine (Model::FoldSettings).getCentre());
+                    check (ic.isCardOpen (Model::FoldSettings), "SETTINGS open again");
+                }
                 // ---- layout: the whole panel fits at the default size (3 % margin)
                 const int need = editor->getInspector().content.idealHeight();
                 check ((float) need <= (820.0f - 44.0f) * 0.97f, "the panel fits without scrolling at 1280x820 (" + String (need) + " px)");
@@ -553,6 +714,62 @@ struct Runner : private Timer
                 check (m.spaceSample (0) != nullptr, "and A, which had none, too");
                 render (30, *proc);
                 check (m.grainsInUse() > 0, "dropped sound: grains sound");
+                {
+                    // ---- robustness (guide §6): host bypass = silence, even with the input bus on
+                    for (int ch = 0; ch < buf.getNumChannels(); ++ch)
+                        for (int i = 0; i < buf.getNumSamples(); ++i) buf.setSample (ch, i, 0.5f);
+                    proc->processBlockBypassed (buf, midi);
+                    check (! (buf.getMagnitude (0, buf.getNumSamples()) > 0.0f), "host bypass: silence (the input is not passed on)");
+                    // ---- a mono output with a stereo input: the downmix on channel 0, nothing on channel 1
+                    auto layout = proc->getBusesLayout();
+                    auto mono = layout;
+                    mono.outputBuses.getReference (0) = AudioChannelSet::mono();
+                    if (! mono.inputBuses.isEmpty()) mono.inputBuses.getReference (0) = AudioChannelSet::stereo();
+                    proc->releaseResources();
+                    const bool ok = proc->setBusesLayout (mono);
+                    proc->prepareToPlay (48000, 512);
+                    double e0 = 0, e1 = 0;
+                    for (int b = 0; b < 30; ++b)
+                    {
+                        buf.clear();
+                        proc->processBlock (buf, midi);
+                        e0 += buf.getRMSLevel (0, 0, buf.getNumSamples());
+                        e1 += buf.getRMSLevel (1, 0, buf.getNumSamples());
+                    }
+                    check (ok && e0 > 0.0 && ! (e1 > 0.0), "mono output, stereo input: sound on channel 0 only (out " + String (proc->getTotalNumOutputChannels()) + ", in " + String (proc->getTotalNumInputChannels()) + ", rms " + String (e0, 3) + " / " + String (e1, 3) + ")");
+                    proc->releaseResources();
+                    proc->setBusesLayout (layout);
+                    proc->prepareToPlay (48000, 512);
+                    // ---- SAMPLING recorder used before prepare(): returns at once (it used to loop for ever)
+                    SampleRecorder fresh;
+                    float x[64] = {};
+                    fresh.process (x, x, 64);
+                    check (true, "SampleRecorder::process before prepare returns");
+                    // ---- SAMPLING Gain (guide §6): defaults, applied before the meter, ramped when it changes
+                    check (near (fresh.gainDb[0].load(), 0.0f) && near (fresh.gainDb[1].load(), 0.0f) && near (fresh.gainDb[2].load(), 0.0f)
+                               && near (fresh.gainDb[3].load(), kRecOutputLossDb) && near (fresh.gainDb[4].load(), kRecOutputLossDb),
+                           "SAMPLING Gain defaults: inputs 0 dB, GrainBox output sources +" + String (kRecOutputLossDb, 1) + " dB");
+                    fresh.prepare (48000, 64);
+                    fresh.source = (int) RecSource::Output;
+                    fresh.gainDb[(int) RecSource::Output] = 6.0f;
+                    std::fill (std::begin (x), std::end (x), 0.1f);
+                    float pl = 0, pr = 0;
+                    fresh.process (x, x, 64);
+                    fresh.takePeaks (pl, pr);
+                    check (near (pl, 0.1f * Decibels::decibelsToGain (6.0f)) && near (pr, pl), "Gain +6 dB on the meter (" + String (pl, 4) + ")");
+                    fresh.gainDb[(int) RecSource::Output] = -6.0f;
+                    fresh.process (x, x, 64);
+                    fresh.takePeaks (pl, pr);
+                    check (pl < 0.1f * Decibels::decibelsToGain (6.0f) && pl > 0.1f, "a Gain change is ramped over the block (" + String (pl, 4) + ")");
+                    fresh.process (x, x, 64);
+                    fresh.takePeaks (pl, pr);
+                    check (near (pl, 0.1f * Decibels::decibelsToGain (-6.0f)), "then the new Gain, -6 dB (" + String (pl, 4) + ")");
+                    fresh.gainDb[(int) RecSource::Input1] = 0.0f;
+                    fresh.source = (int) RecSource::Input1;
+                    fresh.process (x, x, 64);
+                    fresh.takePeaks (pl, pr);
+                    check (pl < 1e-6f, "one Gain per source: Input 1 has no input here, silence");
+                }
                 m.deleteAllSamples();
                 render (30, *proc);
                 field.tickMarks();
@@ -561,10 +778,476 @@ struct Runner : private Timer
                 ++step; return;
             }
             case 13:
-                render (4, *proc);
-                if (! waitFor (true, "")) return;
+            {
+                // ---- a file whose header claims hours (a FLAC saying 9 h) is refused with a toast, not allocated
+                broken = dir.getChildFile ("broken_header.flac");
+                {
+                    AudioBuffer<float> b (1, 4410);
+                    b.clear();
+                    std::unique_ptr<OutputStream> os = std::make_unique<FileOutputStream> (broken);
+                    auto w = FlacAudioFormat().createWriterFor (os, AudioFormatWriterOptions {}.withSampleRate (44100).withNumChannels (1).withBitsPerSample (16));
+                    if (w != nullptr) w->writeFromAudioSampleBuffer (b, 0, b.getNumSamples());
+                }
+                MemoryBlock bytes;
+                broken.loadFileAsData (bytes);
+                auto* d = static_cast<uint8*> (bytes.getData());
+                brokenIsFlac = bytes.getSize() > 26 && std::memcmp (d, "fLaC", 4) == 0 && (d[4] & 0x7f) == 0;   // STREAMINFO first
+                if (brokenIsFlac)
+                {
+                    // STREAMINFO total samples: the low 4 bits of byte 21 and bytes 22-25 (big-endian)
+                    const uint32 total = 1500000000u;
+                    d[21] = (uint8) (d[21] & 0xf0);
+                    for (int i = 0; i < 4; ++i) d[22 + i] = (uint8) (total >> (24 - 8 * i));
+                    broken.replaceWithData (bytes.getData(), bytes.getSize());
+                }
+                toasts.last = {};
+                m.importAudioFiles ({ broken });
+                ++step; return;
+            }
+            case 14:
+                if (! waitFor (! m.isLoading() && toasts.last.contains ("is longer than 30 minutes"), "long file refused")) return;
+                check (brokenIsFlac && m.library.empty() && toasts.last.contains ("is longer than 30 minutes"),
+                       "a header claiming hours is refused (" + toasts.last + ")");
+                check (toasts.lastIsError && editor->getToast().isVisible() && editor->getToast().text == toasts.last, "and the toast is an error");
+                ++step; return;
+            case 15:
+            {
+                // ---- background image (guide §3, decision 31): one per space, only seen, linked
+                m.newSession();
+                m.selectOnly (boxKey (0, 0));
+                m.clearSelection();
+                png = picture ("score.png", 800, 400, Colour (0xffd01818), Colour (0xff1830d0));
+                bad = dir.getChildFile ("bad.png");
+                bad.replaceWithText ("not an image");
+                m.loadImageFile (0, png);
+                check (m.isLoadingImage() && ! m.images[0].has(), "image: read in the background");
+                ++step; return;
+            }
+            case 16:
+            {
+                if (! waitFor (! m.isLoadingImage(), "image loads")) return;
+                auto pixel = [&field] (Point<float> p)
+                {
+                    const auto img = field.createComponentSnapshot (field.getLocalBounds(), true, 1.0f);
+                    return img.getPixelAt (roundToInt (p.x), roundToInt (p.y));
+                };
+                const auto h0 = field.halfBounds (0), h1 = field.halfBounds (1);
+                const Point<float> spot (h0.getX() + h0.getWidth() * 0.1f, h0.getBottom() - 6.0f);   // red part, no box, no guide
+                const auto& imA = m.images[0];
+                check (imA.valid() && imA.name == "score.png" && imA.path == png.getFullPathName() && imA.data.isEmpty()
+                           && near (imA.amount, 0.35f) && ! imA.crop && ! toasts.lastIsError && toasts.last.startsWith ("Background image of space A"),
+                       "image: a PNG is space A's, linked, Amount 35 %, Stretch (" + toasts.last + ")");
+                const Colour mixed = pixel (spot);
+                check (mixed.getRed() > mixed.getBlue() + 40 && mixed.getBlue() > 100, "the field shows it mixed with the colour (" + mixed.toString() + ")");
+                check (! m.images[1].has() && pixel ({ h1.getX() + 20.0f, h1.getBottom() - 6.0f }) == Colour (DEFAULT_BACKGROUND[1]), "space B keeps its colour");
+                check (insp.imageBtn.getButtonText() == "score.png" && insp.imageAmount.isVisible() && insp.imageX.isVisible(),
+                       "SETTINGS: the image's name, Amount and Fit, x");
+                snapshot ("editor_image@2x.png", 2.0f);
+                m.setImageAmount (0, 0.0f);
+                check (pixel (spot) == Colour (DEFAULT_BACKGROUND[0]), "Amount 0: only the colour");
+                m.setImageAmount (0, 1.0f);
+                const Colour full = pixel (spot);
+                check (full.getRed() > 190 && full.getBlue() < 60, "Amount 100 %: the image (" + full.toString() + ")");
+                m.setImageCrop (0, true);
+                m.guidesVisible = false; m.notifySettings();
+                check (m.images[0].crop && pixel (spot).getRed() > 150, "Fit: Crop; G hides the guides, not the image");
+                m.guidesVisible = true; m.notifySettings();
+                // a session links it
+                imageJson = JSON::parse (JSON::toString (m.toSessionJson()));
+                const var im = imageJson["spaces"][0]["image"];
+                check (im["path"].toString() == png.getFullPathName() && im["name"] == var ("score.png") && im["fit"] == var ("crop")
+                           && near ((float) im["amount"], 1.0f) && ! JSON::toString (imageJson).contains ("base64") && ! imageJson["spaces"][1].hasProperty ("image"),
+                       "the session links it {path, name, amount, fit}, no image data");
+                insp.imageX.onClick();
+                check (! m.images[0].has() && ! insp.imageAmount.isVisible() && insp.imageBtn.getButtonText() == "Load Image", "x removes it");
+                m.applySessionJson (imageJson, {});
+                // a session saved with a copy inside, for space B
+                MemoryBlock bytes;
+                png.loadFileAsData (bytes);
+                auto old = JSON::parse (JSON::toString (imageJson));
+                auto* o = new DynamicObject();
+                o->setProperty ("name", "old.jpg");
+                o->setProperty ("data", "data:image/png;base64," + Base64::toBase64 (bytes.getData(), bytes.getSize()));
+                o->setProperty ("amount", 0.6);
+                o->setProperty ("fit", "stretch");
+                old["spaces"][0].getDynamicObject()->removeProperty ("image");
+                old["spaces"][1].getDynamicObject()->setProperty ("image", var (o));
+                imgProc = std::make_unique<GrainBoxProcessor>();
+                imgProc->prepareToPlay (48000, 512);
+                imgProc->model.applySessionJson (old, {});
+                imageJson = old;
+                ++step; return;
+            }
+            case 17:
+            {
+                auto& a = imgProc->model;
+                if (! waitFor (! m.isLoadingImage() && ! a.isLoadingImage(), "images of the sessions load")) return;
+                check (m.images[0].valid() && m.images[0].crop && near (m.images[0].amount, 1.0f), "loading the session brings it back");
+                const var before = imageJson["spaces"][1]["image"], again = a.toSessionJson()["spaces"][1]["image"];
+                check (a.images[1].valid() && a.images[1].image.getWidth() == 800 && ! a.images[0].has() && again["data"] == before["data"]
+                           && again["name"] == before["name"] && near ((float) again["amount"], 0.6f) && ! again.hasProperty ("path"),
+                       "a session with a copy inside still opens, and keeps it when saved again");
+                // the same through the plugin state
+                MemoryBlock st;
+                imgProc->getStateInformation (st);
+                imgProc2 = std::make_unique<GrainBoxProcessor>();
+                imgProc2->prepareToPlay (48000, 512);
+                imgProc2->setStateInformation (st.getData(), (int) st.getSize());
+                // a session whose image is not there
+                auto gone = JSON::parse (JSON::toString (m.toSessionJson()));
+                auto* o = gone["spaces"][0]["image"].getDynamicObject();
+                o->setProperty ("path", "/nowhere/gone.png");
+                o->setProperty ("name", "gone.png");
+                { const ScopedLock sl (m.store.lock); m.store.sessions["with-gone.json"] = { File(), gone }; }
+                const String msg = m.selectSession (m.store.displayNames().indexOf ("with-gone"));
+                const var kept = m.toSessionJson()["spaces"][0]["image"];
+                check (msg.contains ("background image not found: gone.png") && m.store.messageIsError && m.images[0].has() && ! m.images[0].valid(),
+                       "an image that is not there: the plain colour, and it is an error (" + msg + ")");
+                check (kept["path"] == var ("/nowhere/gone.png") && kept["name"] == var ("gone.png") && insp.imageBtn.getButtonText().contains ("gone.png")
+                           && insp.imageX.isVisible(), "its link stays when saved again; SETTINGS shows its name and x");
+                m.store.remove (m.store.displayNames().indexOf ("with-gone"));
+                m.applySessionJson (m.toSessionJson(), {});
+                m.loadImageFile (0, png);
+                ++step; return;
+            }
+            case 18:
+            {
+                if (! waitFor (! m.isLoadingImage() && ! imgProc2->model.isLoadingImage(), "the image again")) return;
+                check (imgProc2->model.images[1].valid() && imgProc2->model.images[1].data == imgProc->model.images[1].data, "a copy inside also comes back from the plugin state");
+                check (m.images[0].valid(), "Load Image over a missing one");
+                m.loadImageFile (0, bad);
+                ++step; return;
+            }
+            case 19:
+            {
+                if (! waitFor (! m.isLoadingImage(), "bad image refused")) return;
+                check (m.images[0].valid() && m.images[0].name == "score.png" && toasts.last.contains ("Could not read") && toasts.lastIsError
+                           && editor->getToast().text == toasts.last, "an unreadable file: an error, the image stays (" + toasts.last + ")");
+                // dropped on the right half: B's; the pictures of a dropped folder (covers) are not taken
+                const auto fb = editor->getField().getBounds();
+                const File folder = dir.getChildFile ("album");
+                folder.createDirectory();
+                png.copyFileTo (folder.getChildFile ("cover.png"));
+                editor->filesDropped ({ folder.getFullPathName() }, fb.getX() + fb.getWidth() * 3 / 4, fb.getCentreY());
+                check (! m.isLoadingImage(), "a dropped folder's pictures are not taken");
+                editor->filesDropped ({ picture ("big.png", 4400, 60, Colours::black, Colours::black).getFullPathName(), png.getFullPathName() },
+                                      fb.getX() + fb.getWidth() * 3 / 4, fb.getCentreY());
+                ++step; return;
+            }
+            case 20:
+            {
+                if (! waitFor (! m.isLoadingImage() && m.images[1].has(), "dropped image loads")) return;
+                check (m.images[1].valid() && m.images[1].name == "big.png" && m.images[0].name == "score.png", "dropped on a half: the first one, for that space");
+                check (m.images[1].image.getWidth() <= ixi::BackImage::kMaxSide, "a big one is made smaller in memory (" + String (m.images[1].image.getWidth()) + " px)");
+                m.setImageAmount (1, 1.0f);
+                const bool dark = m.isSpaceDark (1);
+                m.setImageAmount (1, 0.2f);
+                check (dark && ! m.isSpaceDark (1), "a dark image makes the ink of its space light");
+                MemoryBlock st;
+                proc->getStateInformation (st);
+                const auto xml = AudioProcessor::getXmlFromBinary (st.getData(), (int) st.getSize());
+                const String text = xml != nullptr ? xml->toString() : String();
+                check (text.contains ("score.png") && text.contains ("big.png") && ! text.contains ("base64"), "the plugin state links them, no image data");
+                imgProc2 = std::make_unique<GrainBoxProcessor>();
+                imgProc2->prepareToPlay (48000, 512);
+                imgProc2->setStateInformation (st.getData(), (int) st.getSize());
+                ++step; return;
+            }
+            case 21:
+            {
+                auto& b = imgProc2->model;
+                if (! waitFor (! b.isLoadingImage(), "images of the state load")) return;
+                check (b.images[0].valid() && b.images[1].valid() && near (b.images[1].amount, 0.2f) && b.images[1].name == "big.png", "state: both images back");
+                b.newSession();
+                check (! b.images[0].has() && ! b.images[1].has(), "new session removes both images");
+                m.resetToDefault();
+                check (! m.images[0].has() && ! m.images[1].has(), "reset to default removes both images");
+                m.loadImageFile (0, png);
+                m.removeImage (0);   // removed while it is read: it does not come back
+                // ---- states of earlier versions, as they saved them
+                restoreOldState (*imgProc, "state_v010.xml");
+                restoreOldState (*imgProc2, "state_next.xml");   // B's image as a copy, kept apart
+                ++step; return;
+            }
+            case 22:
+            {
+                auto& a = imgProc->model;
+                auto& b = imgProc2->model;
+                if (! waitFor (! m.isLoadingImage() && ! a.isLoading() && ! b.isLoading() && ! b.isLoadingImage() && a.library.size() == 2 && b.library.size() == 2,
+                               "old states load")) return;
+                check (! m.images[0].has(), "an image removed while it is read does not come back");
+                for (auto* o : { &a, &b })
+                {
+                    const String v = o == &a ? "v0.1.0" : "before the links";
+                    check (o->pitchGrid (1) == ixi::PitchGrid::Scale && o->scaleIndex (1) == 1 && o->pitchGrid (0) == ixi::PitchGrid::Off
+                               && o->scaleIndex (0) == ixi::kDefaultScale, "state (" + v + "): the same scales (B: Major)");
+                    check (o->spaceSample (0) != nullptr && o->spaceSample (0)->name == "amiu" && o->spaceSample (1) != nullptr && o->spaceSample (1)->name == "hole"
+                               && near (o->boxPos (0, 4).x, 0.9f, 1e-3f) && near (o->boxPos (1, 0).x, 0.3f, 1e-3f) && o->activeSpace == 1,
+                           "state (" + v + "): sounds and boxes");
+                    check (o->store.displayNames().contains ("1 Calm") && o->store.displayNames().contains ("4 Extreme") && o->store.selected == "grainbox-test.json",
+                           "state (" + v + "): its session, and the presets");
+                }
+                check (! a.images[1].has() && b.images[1].valid() && b.images[1].name == "score.png" && b.images[1].image.getWidth() == 800
+                           && b.toSessionJson()["spaces"][1]["image"]["data"].toString().startsWith ("data:image/jpeg;base64,"),
+                       "state (before the links): B's image, still inside");
+                imgProc.reset();
+                imgProc2.reset();
+                ++step; return;
+            }
+            case 23:
+            {
+                // ---- the four presets (guide §5 "Presets")
+                imgProc = std::make_unique<GrainBoxProcessor>();
+                imgProc->prepareToPlay (48000, 512);
+                imgProc->model.addListener (&toasts);
+                auto& pm = imgProc->model;
+                const std::pair<const char*, int> files[] = { { BinaryData::_1_Calm_json, BinaryData::_1_Calm_jsonSize },
+                                                              { BinaryData::_2_Rhythm_json, BinaryData::_2_Rhythm_jsonSize },
+                                                              { BinaryData::_3_Melody_json, BinaryData::_3_Melody_jsonSize },
+                                                              { BinaryData::_4_Extreme_json, BinaryData::_4_Extreme_jsonSize } };
+                check (pm.store.displayNames() == presetNames() && pm.store.selectedIndex() < 0, "a new app: the four presets, none selected");
+                const String first = pm.selectSession (0);
+                check (first == "Preset \"1 Calm\" loaded. Load a sample to hear it." && ! pm.store.messageIsError, "nothing loaded: silent, and it says so: " + first);
+                bool clean = true;
+                String notBack;
+                for (int k = 0; k < 4; ++k)
+                {
+                    const String text = String::fromUTF8 (files[k].first, files[k].second);
+                    for (auto* word : { "sample", "\"image\"", "path", "/", "\\" }) clean = clean && ! text.containsIgnoreCase (word);
+                    pm.selectSession (k);
+                    auto strip = [] (var v)
+                    {
+                        for (auto* key : { "savedAt", "samples", "activeSample" }) v.getDynamicObject()->removeProperty (key);
+                        for (auto& sp : *v["spaces"].getArray()) sp.getDynamicObject()->removeProperty ("sample");
+                        return JSON::toString (v, true);
+                    };
+                    const String asFile = strip (JSON::parse (text)), asApp = strip (JSON::parse (JSON::toString (pm.toSessionJson())));
+                    if (asFile != asApp)
+                    {
+                        notBack << presetNames()[k] << " ";
+                        if (shots != File())
+                        {
+                            shots.getChildFile ("preset" + String (k + 1) + "-file.json").replaceWithText (asFile);
+                            shots.getChildFile ("preset" + String (k + 1) + "-app.json").replaceWithText (asApp);
+                        }
+                    }
+                }
+                check (clean, "the presets carry no samples, paths nor image");
+                check (notBack.isEmpty(), "GrainBox writes each back unchanged " + notBack);
+                // removed ones stay removed (states from before the presets show them: above)
+                pm.store.remove (1);
+                MemoryBlock st;
+                imgProc->getStateInformation (st);
+                GrainBoxProcessor again;
+                again.setStateInformation (st.getData(), (int) st.getSize());
+                check (again.model.store.displayNames() == StringArray { "1 Calm", "3 Melody", "4 Extreme" }, "a removed preset stays removed");
+                pm.store.addPreset ("2 Rhythm.json", files[1].first, files[1].second);   // back, as after importing it
+                pm.setActiveSpace (1);
+                pm.importAudioFiles ({ hole });
+                ++step; return;
+            }
+            case 24:
+            {
+                auto& pm = imgProc->model;
+                if (! waitFor (pm.library.size() == 1 && ! pm.isLoading(), "a sound for the preset")) return;
+                check (pm.spaceSample (0) != nullptr && pm.spaceSample (1) != nullptr, "the first sound loaded after a preset goes to both spaces");
+                pm.importAudioFiles ({ amiu, loudSaw() });
+                pm.loadImageFile (0, png);
+                ++step; return;
+            }
+            case 25:
+            {
+                auto& pm = imgProc->model;
+                if (! waitFor (pm.library.size() == 3 && ! pm.isLoading() && ! pm.isLoadingImage(), "sounds and image for the presets")) return;
+                pm.setImageAmount (0, 0.6f);
+                bool sounds = true, image = true, play = true, silent = false;
+                String peaks;
+                float worst = 0;
+                for (int k = 0; k < 4; ++k)
+                {
+                    pm.setSpaceSample (0, pm.library[1]->id);
+                    pm.setSpaceSample (1, pm.library[0]->id);
+                    pm.setPlaying (k % 2 == 0);
+                    const String msg = pm.selectSession (pm.store.displayNames().indexOf (presetNames()[k]));
+                    play = play && pm.isPlaying() == (k % 2 == 0) && msg == "Preset \"" + presetNames()[k] + "\" loaded.";
+                    sounds = sounds && pm.library.size() == 3 && pm.spaceSampleId[0] == pm.library[1]->id && pm.spaceSampleId[1] == pm.library[0]->id;
+                    image = image && pm.images[0].valid() && near (pm.images[0].amount, 0.6f);
+                    pm.setPlaying (true);
+                    peaks << presetNames()[k] << ":";
+                    for (int src = 0; src < 2; ++src)   // the test sounds, then a saw at full scale in both spaces
+                    {
+                        if (src == 1) for (int s = 0; s < NUM_SPACES; ++s) pm.setSpaceSample (s, pm.library[2]->id);
+                        std::unique_ptr<AudioFormatWriter> wav;   // to listen to, next to the screenshots
+                        if (shots != File() && src == 0)
+                        {
+                            const File f = shots.getChildFile ("preset " + presetNames()[k] + ".wav");
+                            f.deleteFile();
+                            std::unique_ptr<OutputStream> os = f.createOutputStream();
+                            if (os != nullptr) wav = WavAudioFormat().createWriterFor (os, AudioFormatWriterOptions {}.withSampleRate (48000).withNumChannels (2).withBitsPerSample (24));
+                        }
+                        float peak = 0;
+                        for (int b = 0; b < 48000 * 10 / 512; ++b)
+                        {
+                            buf.clear();
+                            imgProc->processBlock (buf, midi);
+                            if (wav != nullptr) wav->writeFromAudioSampleBuffer (buf, 0, buf.getNumSamples());
+                            peak = std::max (peak, buf.getMagnitude (0, buf.getNumSamples()));
+                        }
+                        silent = silent || peak < 0.01f;
+                        worst = std::max (worst, peak);
+                        peaks << " " << String (Decibels::gainToDecibels (peak), 1);
+                    }
+                    peaks << " dBFS  ";
+                }
+                check (sounds, "a preset keeps the library and the sound of each space");
+                check (image, "a preset leaves the user's image as it is");
+                check (play, "a preset neither starts nor stops the sound; its toast names it");
+                check (worst < 1.0f && ! silent, "each preset stays under 0 dBFS (test sounds, full-scale saw): " + peaks.trim());
+                if (shots != File())
+                {
+                    std::unique_ptr<GrainBoxEditor> ed (static_cast<GrainBoxEditor*> (imgProc->createEditor()));
+                    ed->setSize (1280, 820);
+                    pm.removeImage (0);
+                    for (int k = 0; k < 4; ++k)
+                    {
+                        pm.selectSession (pm.store.displayNames().indexOf (presetNames()[k]));
+                        for (int b = 0; b < 100; ++b) { buf.clear(); imgProc->processBlock (buf, midi); }
+                        const File f = shots.getChildFile ("preset_" + String (k + 1) + ".png");
+                        f.deleteFile();
+                        FileOutputStream os (f);
+                        PNGImageFormat().writeImageToStream (ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.0f), os);
+                    }
+                }
+                pm.removeListener (&toasts);
+                imgProc.reset();
+                ++step; return;
+            }
+            case 26:
+            {
+                // ---- sliders move pixel by pixel (guide §3): each pixel is another value, kept as it is
+                insp.setCardOpen (Model::FoldSampling, true);
+                m.setRecSource (RecSource::Input1);
+                m.loadImageFile (0, png);
+                ++step; return;
+            }
+            case 27:
+            {
+                if (! waitFor (! m.isLoadingImage(), "image for its slider")) return;
+                auto everyPixel = [] (Slider& sl, std::function<float()> value, const String& name)
+                {
+                    int same = 0, steps = 0;
+                    float last = -1e9f;
+                    const float y = (float) sl.getHeight() * 0.5f;
+                    const int x0 = sl.getWidth() / 3, x1 = 2 * sl.getWidth() / 3;
+                    sl.mouseDown (mouseAt (sl, { (float) x0, y }));
+                    for (int x = x0; x <= x1; ++x, ++steps)
+                    {
+                        sl.mouseDrag (mouseAt (sl, { (float) x, y }).withNewPosition (Point<float> ((float) x, y)));
+                        same += value() <= last ? 1 : 0;
+                        last = value();
+                    }
+                    sl.mouseUp (mouseAt (sl, { (float) x1, y }));
+                    check (sl.getInterval() <= 0.0 && steps > 40 && same == 0, name + ": every pixel is another value (" + String (steps) + " px, " + String (same) + " repeated)");
+                };
+                everyPixel (insp.recGain, [&m] { return m.recGainDb (RecSource::Input1); }, "SAMPLING Gain");
+                everyPixel (insp.recThreshold, [&m] { return m.recThresholdDb(); }, "SAMPLING Start at");
+                everyPixel (insp.imageAmount, [&m] { return m.images[0].amount; }, "Image Amount");
+                m.setRecGainDb (RecSource::Input1, 0.0f);
+                m.setRecThresholdDb (kRecThresholdOff);
+                insp.setCardOpen (Model::FoldSessions, true);
+                check ((float) insp.idealHeight() <= 4000, "panel with everything open: " + String (insp.idealHeight()) + " px");
+                snapshot ("panel_all_open@2x.png", 2.0f);
+                insp.setCardOpen (Model::FoldSampling, false);
+                insp.setCardOpen (Model::FoldSessions, false);
+                m.resetToDefault();
+                // ---- Pelog: the box lands on its notes, between semitones, and the arrows step through them
+                m.setActiveSpace (0);
+                insp.gridBox.setSelectedId ((int) ixi::PitchGrid::Scale + 1, sendNotificationSync);
+                check (insp.scaleBox.getNumItems() == 16 && insp.scaleBox.getItemText (12) == "Pelog", "16 scales in the menu");
+                insp.scaleBox.setSelectedItemIndex (12, sendNotificationSync);
+                m.setParam (paramId (0, Rate), 1.0f);
+                const auto red = field.boxCentre (boxKey (0, 2));
+                const auto pxPerRate = (field.halfBounds (0).getHeight() - FieldComponent::BOX_PX) / 4.0f;
+                field.mouseDown (mouseAt (field, red));
+                field.mouseDrag (mouseAt (field, red.translated (0, -0.15f * pxPerRate)));   // rate 1 -> 1.15 (+2.4 st)
+                field.mouseUp (mouseAt (field, red.translated (0, -0.15f * pxPerRate)));
+                check (near (m.spaceParam (0, Rate), std::exp2 (2.7f / 12.0f), 1e-4f), "Pelog: the dragged Red lands on +2.7 st: " + String (m.spaceParam (0, Rate), 4));
+                m.selectOnly (boxKey (0, 2));
+                editor->keyPressed (KeyPress (KeyPress::downKey));
+                check (near (m.spaceParam (0, Rate), std::exp2 (1.2f / 12.0f), 1e-4f), "arrow down: +1.2 st, the next line");
+                snapshot ("editor_pelog@2x.png", 2.0f);
+                m.resetToDefault();
+                m.clearSelection();
+                ++step; return;
+            }
+            case 28:
+            {
+                // ---- a click on the panel gives the keyboard to no menu (guide §10)
+                auto& panel = editor->getInspector();
+                check (! panel.getMouseClickGrabsKeyboardFocus() && ! insp.getMouseClickGrabsKeyboardFocus()
+                           && ! insp.getParentComponent()->getParentComponent()->getMouseClickGrabsKeyboardFocus(),
+                       "panel, viewport and content: a click does not give the keyboard away");
+               #if JUCE_LINUX   // real clicks need a window with the focus: sure under Xvfb only
+                editor->setVisible (true);
+                editor->addToDesktop (ComponentPeer::windowHasTitleBar);
+                editor->toFront (true);
+                ++step; return;
+               #else
                 finish();
                 return;
+               #endif
+            }
+            case 29:
+            {
+                auto* peer = editor->getPeer();
+                if (! waitFor (peer != nullptr && peer->isFocused() && editor->hasKeyboardFocus (false), "the editor's window has the keyboard")) return;
+                auto click = [&] (Component& on, Point<int> p)
+                {
+                    const auto at = editor->getLocalPoint (&on, p).toFloat();
+                    for (int down : { 0, 1, 0 })
+                        peer->handleMouseEvent (MouseInputSource::mouse, at, ModifierKeys (down != 0 ? ModifierKeys::leftButtonModifier : 0),
+                                                MouseInputSource::defaultPressure, MouseInputSource::defaultOrientation, Time::currentTimeMillis());
+                };
+                m.selectOnly (boxKey (0, 0));
+                auto arrowsMove = [&]
+                {
+                    const float x = m.boxPos (0, 0).x;
+                    peer->handleKeyPress (KeyPress (KeyPress::rightKey));
+                    return m.boxPos (0, 0).x > x && editor->hasKeyboardFocus (false);
+                };
+                Point<int> empty (-1, -1);
+                for (int y = 2; y < insp.getHeight() && empty.x < 0; y += 2)
+                    for (int x = 2; x < insp.getWidth() && empty.x < 0; x += 2)
+                    {
+                        bool onFold = false;
+                        for (int k = 0; k < Model::NumFoldCards; ++k) onFold = onFold || insp.foldLine (k).contains (x, y);
+                        if (insp.getComponentAt (x, y) == &insp && ! onFold) empty = { x, y };
+                    }
+                check (empty.x >= 0, "panel: an empty part to click");
+                click (insp, empty);
+                check (arrowsMove(), "after a click on an empty part of the panel the arrows still move the box");
+                click (insp, insp.foldLine (Model::FoldSessions).getCentre());
+                check (insp.isCardOpen (Model::FoldSessions) && arrowsMove(), "the same after folding a card");
+                click (insp.onToggle(), insp.onToggle().getLocalBounds().getCentre().withX (4));
+                check (arrowsMove(), "the same after a click on a toggle");
+                insp.gridBox.grabKeyboardFocus();
+                click (insp, empty);
+                check (insp.gridBox.hasKeyboardFocus (true), "a menu in use keeps the keyboard");
+                click (editor->getField(), { 5, editor->getField().getHeight() - 5 });
+                check (editor->hasKeyboardFocus (false), "a click on the field takes it back");
+                m.selectOnly (boxKey (0, 0));   // that click cleared the selection
+                m.setPlaying (true);
+                peer->handleKeyPress (KeyPress (KeyPress::escapeKey));
+                check (! m.isPlaying() && arrowsMove(), "Esc stops, and the arrows still move the box");
+                peer->handleKeyPress (KeyPress (KeyPress::spaceKey, {}, ' '));
+                check (m.isPlaying(), "and Space plays");
+                insp.gridBox.grabKeyboardFocus();
+                peer->handleKeyPress (KeyPress (KeyPress::escapeKey));
+                check (arrowsMove(), "Esc in a menu gives the keyboard back to the field");
+                editor->removeFromDesktop();
+                finish();
+                return;
+            }
             default: return;
         }
     }

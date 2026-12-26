@@ -19,6 +19,13 @@ inline const char* const kRecSourceIds[kNumRecSources] = { "in1", "in2", "in12",
 constexpr float kRecThresholdOff = -61.0f;   // "Start at" slider minimum = off (record at once)
 constexpr double kRecMaxSeconds = 60.0;       // a recording stops by itself after 1 minute (owner decision)
 
+// SAMPLING Gain (guide §6): one value per source, applied before the meter and Start at
+constexpr float kRecGainMinDb = -24.0f, kRecGainMaxDb = 24.0f;
+// GrainBox plays a sample below its own level (box Amp, the grain window, pan law, master): the default gain of
+// the sources with GrainBox's output is that loss, measured with the default boxes and master (decision 28)
+constexpr float kRecOutputLossDb = 14.1f;
+inline float defaultRecGainDb (int source) { return source >= (int) RecSource::Output ? kRecOutputLossDb : 0.0f; }
+
 class SampleRecorder
 {
 public:
@@ -46,6 +53,7 @@ public:
 
     std::atomic<int> source { (int) RecSource::Input12 };
     std::atomic<float> thresholdDb { kRecThresholdOff };
+    std::atomic<float> gainDb[kNumRecSources] { { 0.0f }, { 0.0f }, { 0.0f }, { kRecOutputLossDb }, { kRecOutputLossDb } };
 
 private:
     void write (const float* const* chans, int numSamples);
@@ -55,6 +63,7 @@ private:
     std::atomic<double> sampleRate { 44100.0 };
     std::atomic<int> inputsAvailable { 0 }, state { (int) State::Idle }, recChannels { 2 }, recSource { 0 };
     int inputFrames = 0;
+    float lastGain = -1.0f;   // the gain applied at the end of the last block (ramped to the new value)
     std::atomic<float> peakL { 0 }, peakR { 0 };
     std::atomic<juce::int64> framesWritten { 0 };
     std::atomic<bool> full { false };

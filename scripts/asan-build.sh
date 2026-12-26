@@ -6,12 +6,14 @@
 # JUCE 9.0.6's LV2 *host* (used only by the host test, not by GrainBox) reads an uninitialised bool
 # (juce_LV2PluginFormat.cpp, ConfiguredEditorComponent::resizingSelf) when it opens an LV2 editor: the host test's
 # copy of juce_audio_processors.cpp is compiled again without the bool check, the plugin keeps every check.
+# The only C files are JUCE's bundled third-party libraries: libjpeg shifts negative values left (jidctint.c, harmless
+# there, reached when a JPG is read), so the C files are built without UBSan's shift check (as SHELL).
 set -e
 SRC=$(cd "$(dirname "$0")/.." && pwd)
 BUILD=${1:-build-asan}
 F="-fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=undefined"
 cmake -S "$SRC" -B "$BUILD" -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_INTERPROCEDURAL_OPTIMIZATION=OFF \
-      -DCMAKE_CXX_FLAGS="$F -O1" -DCMAKE_C_FLAGS="$F" -DCMAKE_EXE_LINKER_FLAGS="$F" -DCMAKE_SHARED_LINKER_FLAGS="$F" \
+      -DCMAKE_CXX_FLAGS="$F -O1" -DCMAKE_C_FLAGS="$F -fno-sanitize=shift" -DCMAKE_EXE_LINKER_FLAGS="$F" -DCMAKE_SHARED_LINKER_FLAGS="$F" \
       -DCMAKE_MODULE_LINKER_FLAGS="$F" $CMAKE_ARGS
 cmake --build "$BUILD" --target grainbox_engine_tests grainbox_plugin_tests grainbox_host_tests
 cd "$BUILD"

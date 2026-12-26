@@ -72,7 +72,7 @@ String FieldComponent::boxText (int key) const
 
 Colour FieldComponent::ink (int space) const
 {
-    return model.background[(size_t) space].getPerceivedBrightness() < 0.5f ? Colours::white : slate700;
+    return model.isSpaceDark (space) ? Colours::white : slate700;
 }
 
 // ---------------------------------------------------------------- timer and grain marks
@@ -98,29 +98,46 @@ void FieldComponent::timerCallback()
 // ---------------------------------------------------------------- painting
 void FieldComponent::paintGuides (Graphics& g)
 {
+    // one cached layer: colour, image, guides (guide §3), at the display's scale
+    const float scale = std::max (1.0f, g.getInternalContext().getPhysicalPixelScaleFactor());
     String key;
-    key << getWidth() << "x" << getHeight() << "|" << (int) model.guidesVisible << "|" << model.activeSpace << "|" << (int) model.isLoading();
+    key << getWidth() << "x" << getHeight() << "@" << scale << "|" << (int) model.guidesVisible << "|" << model.activeSpace << "|" << (int) model.isLoading();
     for (int s = 0; s < NUM_SPACES; ++s)
     {
         const auto [cs, ce] = model.region (s);
         key << "|" << model.spaceSampleId[(size_t) s] << ":" << model.spaceSampleName (s) << ":" << cs << ":" << ce << ":" << (int) model.isSpaceOn (s)
             << ":" << model.background[(size_t) s].toString() << ":" << (int) model.pitchGrid (s) << ":" << model.scaleIndex (s);
+        const auto& im = model.images[(size_t) s];
+        key << ":" << im.id << ":" << (int) im.valid() << ":" << im.amount << ":" << (int) im.crop;
     }
     if (! guides.isValid() || key != guidesKey)
     {
         guidesKey = key;
-        guides = Image (Image::RGB, std::max (1, getWidth()), std::max (1, getHeight()), false);
+        guidesScale = scale;
+        guides = Image (Image::RGB, std::max (1, roundToInt (getWidth() * scale)), std::max (1, roundToInt (getHeight() * scale)), false);
         Graphics gg (guides);
+        gg.addTransform (AffineTransform::scale (scale));
         for (int s = 0; s < NUM_SPACES; ++s)
         {
+            const auto half = halfBounds (s);
             gg.setColour (model.background[(size_t) s]);
-            gg.fillRect (halfBounds (s));
+            gg.fillRect (half);
+            // the space's image over its colour, mixed by Amount; Stretch keeps each box on the same point of it
+            const auto& im = model.images[(size_t) s];
+            if (im.valid())
+            {
+                Graphics::ScopedSaveState ss (gg);
+                gg.reduceClipRegion (half.toNearestInt());
+                ixi::BackImage::draw (gg, half, im.image, im.amount, im.crop, scaledImage[s]);
+            }
+            else scaledImage[s] = {};   // removed: do not keep its memory
             paintHalfGuides (gg, s);
         }
         gg.setColour (SEPARATOR);
         gg.fillRect (halfBounds (0).getRight(), 0.0f, 1.0f, (float) getHeight());
     }
-    g.drawImageAt (guides, 0, 0);
+    if (guidesScale > 1.0f) g.drawImageTransformed (guides, AffineTransform::scale (1.0f / guidesScale));
+    else g.drawImageAt (guides, 0, 0);
 }
 
 void FieldComponent::paintHalfGuides (Graphics& g, int s)
@@ -129,7 +146,6 @@ void FieldComponent::paintHalfGuides (Graphics& g, int s)
     const auto inner = half.reduced (BOX_PX * 0.5f, 0);
     const auto* item = model.spaceSample (s);
     const Colour col = ink (s);
-    const Colour bg = model.background[(size_t) s];
     if (model.guidesVisible)
     {
         // the waveform of the region, under the Blue box's range (left = start of the region, right = its end)
@@ -138,7 +154,7 @@ void FieldComponent::paintHalfGuides (Graphics& g, int s)
             const auto [cs, ce] = model.region (s);
             const int n = (int) item->peaks.size();
             const float cy = half.getCentreY(), hh = half.getHeight() * 0.42f;
-            g.setColour (bg.getPerceivedBrightness() < 0.5f ? Colours::white.withAlpha (0.14f) : bg.interpolatedWith (slate900, 0.09f));
+            g.setColour (model.isSpaceDark (s) ? Colours::white.withAlpha (0.14f) : slate900.withAlpha (0.09f));
             const int x0 = (int) std::floor (inner.getX()), x1 = (int) std::ceil (inner.getRight());
             for (int x = x0; x < x1; ++x)
             {
@@ -196,7 +212,7 @@ void FieldComponent::paintGrid (Graphics& g, int s)
     const auto grid = model.pitchGrid (s);
     if (grid == ixi::PitchGrid::Off) return;
     const auto half = halfBounds (s);
-    const bool dark = model.background[(size_t) s].getPerceivedBrightness() < 0.5f;
+    const bool dark = model.isSpaceDark (s);
     if (grid == ixi::PitchGrid::Cents) { paintCents (g, s, dark); return; }
     const Colour lineCol = dark ? Colours::white : Colour (0xff475569);
     float lastY[2] = { 1e9f, -1e9f };            // last line drawn above / below the middle (lines closer than 3 px are left out)

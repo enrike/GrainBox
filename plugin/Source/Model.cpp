@@ -1,6 +1,7 @@
 // GrainBox — model. SPDX-License-Identifier: GPL-3.0-or-later
 #include "Model.h"
 
+#include <BinaryData.h>
 #include <cmath>
 
 namespace grainbox
@@ -135,6 +136,11 @@ Model::Model (GrainEngine& e, AudioProcessorValueTreeState& a) : engine (e), apv
     store.snapshot = [this] { return toSessionJson(); };
     store.apply = [this] (const var& data, const File& f) { return applySessionJson (data, f); };
     store.looksValid = [] (const var& v) { return v["spaces"].isArray(); };
+    // the four presets (guide §5 "Presets"): sessions without samples, each space keeps its sound
+    store.addPreset ("1 Calm.json",    BinaryData::_1_Calm_json,    BinaryData::_1_Calm_jsonSize);
+    store.addPreset ("2 Rhythm.json",  BinaryData::_2_Rhythm_json,  BinaryData::_2_Rhythm_jsonSize);
+    store.addPreset ("3 Melody.json",  BinaryData::_3_Melody_json,  BinaryData::_3_Melody_jsonSize);
+    store.addPreset ("4 Extreme.json", BinaryData::_4_Extreme_json, BinaryData::_4_Extreme_jsonSize);
     startTimerHz (15);
 }
 
@@ -419,7 +425,7 @@ void Model::importAudioFiles (const Array<File>& in, int targetSpace)
 {
     Array<File> files;
     for (auto& f : in) if (f.existsAsFile() && isAudioFile (f)) files.add (f);
-    if (files.isEmpty()) { notifyToast ("No valid audio files found."); return; }
+    if (files.isEmpty()) { notifyToast ("No valid audio files found.", true); return; }
     struct NaturalSort { static int compareElements (const File& a, const File& b) { return a.getFileName().compareNatural (b.getFileName()); } };
     NaturalSort sorter;
     files.sort (sorter);
@@ -434,14 +440,26 @@ void Model::loadFilesAsync (Array<File> files, LoadKind kind, int targetSpace)
     loader.addJob ([weak, files, kind, fmt, targetSpace]
     {
         auto items = std::make_shared<std::vector<std::unique_ptr<SampleItem>>>();
+        auto problems = std::make_shared<StringArray>();
+        // the processor is going away (removeAllJobs): stop between files and chunks
+        auto exiting = [] { auto* job = ThreadPoolJob::getCurrentThreadPoolJob(); return job != nullptr && job->shouldExit(); };
         for (auto& f : files)
         {
+            if (exiting()) return;
             std::unique_ptr<AudioFormatReader> reader (fmt->createReaderFor (f));
-            if (reader == nullptr || reader->lengthInSamples < 2 || reader->sampleRate <= 0) continue;
-            const int len = (int) std::min<int64> (reader->lengthInSamples, (int64) 600 * 192000);   // 10 min at most
+            if (reader == nullptr || reader->lengthInSamples < 2 || reader->sampleRate <= 0)
+            {
+                problems->add (f.getFileName() + " could not be read");
+                continue;
+            }
+            // a damaged header (FLAC, Ogg) can claim hours, and the whole file is decoded to float: refuse long files
+            if ((double) reader->lengthInSamples > MAX_SAMPLE_MINUTES * 60.0 * std::min (reader->sampleRate, 192000.0))
+            {
+                problems->add (f.getFileName() + " is longer than " + String (MAX_SAMPLE_MINUTES) + " minutes");
+                continue;
+            }
+            const int len = (int) reader->lengthInSamples;
             const int nch = std::min (2, (int) reader->numChannels);
-            AudioBuffer<float> buf (nch, len);
-            if (! reader->read (&buf, 0, len, 0, true, nch > 1)) continue;
             auto item = std::make_unique<SampleItem>();
             item->name = f.getFileNameWithoutExtension();
             item->path = f.getFullPathName();
@@ -449,11 +467,29 @@ void Model::loadFilesAsync (Array<File> files, LoadKind kind, int targetSpace)
             auto d = std::make_unique<SampleData>();
             d->len = len;
             d->sr = reader->sampleRate;
-            d->mono.assign (buf.getReadPointer (0), buf.getReadPointer (0) + len);
-            if (nch > 1)   // stereo mixed to mono (decision 10)
+            try
             {
-                const float* r = buf.getReadPointer (1);
-                for (int i = 0; i < len; ++i) d->mono[(size_t) i] = 0.5f * (d->mono[(size_t) i] + r[i]);
+                // read in chunks of 1M frames, mixed to mono on the way (decision 10): no whole-file stereo buffer
+                d->mono.assign ((size_t) len, 0.0f);
+                AudioBuffer<float> chunk (nch, std::min (len, 1 << 20));
+                bool ok = true;
+                for (int pos = 0; pos < len && ok; pos += chunk.getNumSamples())
+                {
+                    if (exiting()) return;
+                    const int m = std::min (chunk.getNumSamples(), len - pos);
+                    ok = reader->read (&chunk, 0, m, pos, true, nch > 1);
+                    const float* l = chunk.getReadPointer (0);
+                    const float* r = chunk.getReadPointer (nch > 1 ? 1 : 0);
+                    float* out = d->mono.data() + pos;
+                    if (nch > 1) for (int i = 0; i < m; ++i) out[i] = 0.5f * (l[i] + r[i]);
+                    else std::copy (l, l + m, out);
+                }
+                if (! ok) { problems->add (f.getFileName() + " could not be read"); continue; }
+            }
+            catch (const std::bad_alloc&)   // an exception on the loader thread would end the app or the host
+            {
+                problems->add (f.getFileName() + ": not enough memory");
+                continue;
             }
             item->peaks.assign (NUM_PEAKS, 0.0f);
             float top = 0.0f;
@@ -469,19 +505,19 @@ void Model::loadFilesAsync (Array<File> files, LoadKind kind, int targetSpace)
             item->data = std::move (d);
             items->push_back (std::move (item));
         }
-        MessageManager::callAsync ([weak, items, kind, targetSpace]
+        MessageManager::callAsync ([weak, items, problems, kind, targetSpace]
         {
-            if (auto* m = weak.get()) m->onFilesLoaded (std::move (*items), kind, targetSpace);
+            if (auto* m = weak.get()) m->onFilesLoaded (std::move (*items), kind, targetSpace, *problems);
         });
     });
 }
 
-void Model::onFilesLoaded (std::vector<std::unique_ptr<SampleItem>> items, LoadKind kind, int targetSpace)
+void Model::onFilesLoaded (std::vector<std::unique_ptr<SampleItem>> items, LoadKind kind, int targetSpace, const StringArray& problems)
 {
     loadingJobs = std::max (0, loadingJobs - 1);
     if (items.empty())
     {
-        if (kind != LoadKind::Restore) notifyToast ("Could not decode any audio file.");
+        if (! problems.isEmpty()) notifyToast ("Not loaded: " + problems.joinIntoString (", ") + ".", true);
         listeners.call ([] (Listener& l) { l.libraryChanged(); });
         return;
     }
@@ -513,12 +549,13 @@ void Model::onFilesLoaded (std::vector<std::unique_ptr<SampleItem>> items, LoadK
     const int relinked = relinkPending();
     if (kind == LoadKind::Restore)
     {
+        if (! problems.isEmpty()) notifyToast ("Not loaded: " + problems.joinIntoString (", ") + ".", true);
         for (int s = 0; s < NUM_SPACES; ++s) pushSpaceSample (s);
         listeners.call ([] (Listener& l) { l.libraryChanged(); });
         notifySpaces();
         return;
     }
-    if (added.empty()) { notifyToast ("The library is full (" + String (MAX_SAMPLES) + " samples)."); return; }
+    if (added.empty()) { notifyToast ("The library is full (" + String (MAX_SAMPLES) + " samples).", true); return; }
 
     // the first one goes to the target space (the half it was dropped on, else the active space); a space with no
     // sound takes the next one loaded (or the same one), so both spaces sound after the first load
@@ -529,12 +566,14 @@ void Model::onFilesLoaded (std::vector<std::unique_ptr<SampleItem>> items, LoadK
     StringArray filled { kSpaceNames[target] };
     size_t next = 1;
     for (int s = 0; s < NUM_SPACES; ++s)
-        if (s != target && spaceSample (s) == nullptr && ! pending[(size_t) s])
+        if (s != target && spaceSample (s) == nullptr && (! pending[(size_t) s] || lastSessionSilent))   // after a silent preset, to both
         {
+            pending[(size_t) s].reset();
             auto* item = next < added.size() ? added[next++] : first;
             spaceSampleId[(size_t) s] = item->id;
             filled.add (kSpaceNames[s]);
         }
+    lastSessionSilent = false;
     for (int s = 0; s < NUM_SPACES; ++s) pushSpaceSample (s);
     listeners.call ([] (Listener& l) { l.libraryChanged(); });
     notifySpaces();
@@ -545,7 +584,8 @@ void Model::onFilesLoaded (std::vector<std::unique_ptr<SampleItem>> items, LoadK
     msg << DOT << "in space " << filled.joinIntoString (" and ");
     if (relinked > 0) msg << DOT << relinked << " space" << (relinked == 1 ? "" : "s") << " linked";
     if (full > 0) msg << DOT << "library full, " << full << " not loaded";
-    notifyToast (msg + ".");
+    if (! problems.isEmpty()) msg << DOT << "not loaded: " << problems.joinIntoString (", ");
+    notifyToast (msg + ".", full > 0 || ! problems.isEmpty());
 }
 
 SampleItem* Model::findSample (const SampleRef& ref)
@@ -644,6 +684,12 @@ void Model::setRecThresholdDb (float db)
     notifyRecorder();
 }
 
+void Model::setRecGainDb (RecSource s, float db)
+{
+    recorder.gainDb[jlimit (0, kNumRecSources - 1, (int) s)] = jlimit (kRecGainMinDb, kRecGainMaxDb, db);
+    notifyRecorder();
+}
+
 void Model::toggleRecorder()
 {
     if (isRecorderActive()) stopRecorder(); else startRecorder();
@@ -655,11 +701,11 @@ void Model::startRecorder()
     if (src != RecSource::Output && recorder.numInputs() == 0)
     {
         const String msg ("No audio input: enable one in Options > Audio/MIDI Settings (in a plugin, give GrainBox an input in the host)");
-        if (src != RecSource::InputPlusOutput) { notifyToast (msg + ", or record the GrainBox output."); return; }
+        if (src != RecSource::InputPlusOutput) { notifyToast (msg + ", or record the GrainBox output.", true); return; }
         notifyToast (msg + ": recording the GrainBox output only.");
     }
     String error;
-    if (! recorder.start (nextRecordingFile(), error)) { notifyToast ("Cannot record: " + error); return; }
+    if (! recorder.start (nextRecordingFile(), error)) { notifyToast ("Cannot record: " + error, true); return; }
     notifyRecorder();
 }
 
@@ -735,6 +781,7 @@ var Model::toSessionJson() const
         }
         o->setProperty ("boxes", boxes);
         o->setProperty ("backgroundColor", colourToHex (background[(size_t) s]));
+        if (images[(size_t) s].has()) o->setProperty ("image", imageToJson (s));
         o->setProperty ("pitchGrid", ixi::kPitchGridIds[(int) pitchGrid (s)]);
         o->setProperty ("scale", ixi::kScales[scaleIndex (s)].id);
         spaces.add (var (o.release()));
@@ -747,7 +794,133 @@ var Model::toSessionJson() const
     return var (root.release());
 }
 
-void Model::applyLook (const var& g)
+// ---------------------------------------------------------------- background image (guide §3, decision 31)
+bool Model::isSpaceDark (int space) const
+{
+    const auto& im = images[(size_t) space];
+    const float mix = im.valid() ? im.amount * im.cover : 0.0f;
+    return background[(size_t) space].getPerceivedBrightness() * (1.0f - mix) + im.brightness * mix < 0.5f;
+}
+
+/** Decoding and scaling are slow: on the loader's thread. Only the last request of each space counts. */
+void Model::readImage (int space, std::function<ixi::BackImage::Picture()> read, std::function<void (ixi::BackImage::Picture)> done)
+{
+    WeakReference<Model> weak (this);
+    const int request = ++imageRequest[(size_t) space];
+    ++imageJobs;
+    loader.addJob ([weak, space, request, read, done]
+    {
+        auto picture = read();
+        MessageManager::callAsync ([weak, space, request, done, picture]
+        {
+            auto* m = weak.get();
+            if (m == nullptr) return;
+            --m->imageJobs;
+            if (request == m->imageRequest[(size_t) space]) done (picture);
+        });
+    });
+}
+
+/** Changes when the file does, so that a corrected score is read again. */
+static String linkId (const File& f) { return f.getFullPathName() + "|" + String (f.getLastModificationTime().toMilliseconds()); }
+/** The same for the copy inside a session. */
+static String copyId (const String& data) { return "i" + String::toHexString (data.hashCode64()); }
+
+void Model::setImage (int space, const ixi::BackImage::Picture& p)
+{
+    auto& im = images[(size_t) space];
+    im.image = p.image;
+    im.brightness = p.brightness;
+    im.cover = p.cover;
+    notifySettings();
+}
+
+void Model::loadImageFile (int space, const File& file)
+{
+    if (! isPositiveAndBelow (space, NUM_SPACES)) return;
+    readImage (space, [file] { return ixi::BackImage::load (file); },
+               [this, space, file] (ixi::BackImage::Picture p)
+               {
+                   auto& im = images[(size_t) space];
+                   if (! p.ok())
+                   {
+                       notifyToast ("Could not read \"" + file.getFileName() + "\" as an image (PNG or JPG)"
+                                    + String (im.valid() ? ": the image of space " + String (kSpaceNames[space]) + " stays." : "."), true);
+                       return;
+                   }
+                   im.name = file.getFileName();
+                   im.path = file.getFullPathName();
+                   im.data = {};
+                   im.id = linkId (file);
+                   setImage (space, p);
+                   notifyToast ("Background image of space " + String (kSpaceNames[space]) + ": \"" + im.name + "\". Amount and Fit are in SETTINGS.");
+               });
+}
+
+void Model::removeImage (int space)
+{
+    if (! isPositiveAndBelow (space, NUM_SPACES)) return;
+    ++imageRequest[(size_t) space];   // one still being read does not come back
+    images[(size_t) space] = {};
+    notifySettings();
+}
+
+var Model::imageToJson (int space) const
+{
+    const auto& im = images[(size_t) space];
+    auto* o = new DynamicObject();
+    var v (o);
+    if (im.data.isEmpty()) o->setProperty ("path", im.path);
+    o->setProperty ("name", im.name);
+    o->setProperty ("amount", std::round (im.amount * 10000.0) / 10000.0);
+    o->setProperty ("fit", im.crop ? "crop" : "stretch");
+    if (im.data.isNotEmpty()) o->setProperty ("data", im.data);
+    return v;
+}
+
+void Model::imageFromJson (int space, const var& v, const File& sessionFile)
+{
+    ++imageRequest[(size_t) space];
+    auto& im = images[(size_t) space];
+    String name;
+    const File file = ixi::SessionStore::resolveFile (v, sessionFile, name);
+    const String path = v["path"].toString(), data = path.isEmpty() ? v["data"].toString() : String();
+    if (! v.isObject() || (name.isEmpty() && data.isEmpty())) { im = {}; return; }
+
+    const bool found = data.isNotEmpty() || file != File();
+    const String id = data.isNotEmpty() ? copyId (data) : found ? linkId (file) : "missing|" + path + "|" + name;
+    if (im.id != id) im.image = {};
+    im.id = id;
+    im.name = name;
+    im.path = data.isEmpty() && found ? file.getFullPathName() : path;
+    im.data = data;
+    im.amount = (float) num (v["amount"], 0, 1, ixi::BackImage::kDefaultAmount);
+    im.crop = v["fit"].toString() == "crop";
+    if (! found) { missingImages.addIfNotAlreadyThere (name); return; }   // the plain colour; the link stays
+    if (im.valid()) return;
+    readImage (space, [data, file] { return data.isNotEmpty() ? ixi::BackImage::unpack (data) : ixi::BackImage::load (file); },
+               [this, space, name] (ixi::BackImage::Picture p)
+               {
+                   if (p.ok()) setImage (space, p);
+                   else notifyToast ("Could not read the background image \"" + name + "\".", true);
+               });
+}
+
+void Model::setImageAmount (int space, float amount)
+{
+    if (! isPositiveAndBelow (space, NUM_SPACES)) return;
+    images[(size_t) space].amount = jlimit (0.0f, 1.0f, amount);
+    notifySettings();
+}
+
+void Model::setImageCrop (int space, bool crop)
+{
+    if (! isPositiveAndBelow (space, NUM_SPACES)) return;
+    images[(size_t) space].crop = crop;
+    notifySettings();
+}
+
+void Model::applyLook (const var& g, const File& sessionFile, bool keepImages)
 {
     // v0.1.0 sessions had one field colour (top level) for both halves; now each space has its own (decision 24)
     const auto spacesVar = g["spaces"];
@@ -756,6 +929,8 @@ void Model::applyLook (const var& g)
         const var sp = spacesVar.isArray() && s < spacesVar.size() ? spacesVar[s] : var();
         const String hex = sp["backgroundColor"].isString() ? sp["backgroundColor"].toString() : g["backgroundColor"].toString();
         background[(size_t) s] = hexToColour (hex, DEFAULT_BACKGROUND[s]);
+        // a preset without an image leaves the user's (guide §5)
+        if (! keepImages || sp.hasProperty ("image")) imageFromJson (s, sp["image"], sessionFile);
     }
     guidesVisible = g["guides"].isVoid() || (bool) g["guides"];
     grainMarks = g["grainMarks"].isVoid() || (bool) g["grainMarks"];
@@ -770,7 +945,10 @@ bool Model::applySessionJson (const var& data, const File& sessionFile)
     if (spaces == nullptr) return false;
     // in the plugin state the parameters (boxes, regions, On, volume) come from the APVTS part
     const bool setParams = ! restoringState;
-    applyLook (data);
+    // without the `samples` key (a preset; saved sessions always write it) each space keeps its sound and its image
+    const bool keepSounds = ! data.hasProperty ("samples");
+    missingImages.clear();
+    applyLook (data, sessionFile, keepSounds);
     if (setParams) setParam ("masterVolume", (float) num (data["masterVol"], MIN_DB, MAX_DB, 0));
 
     // sample index -> a library item, or a file to load, or missing
@@ -782,11 +960,7 @@ bool Model::applySessionJson (const var& data, const File& sessionFile)
         for (const auto& s : *sa)
         {
             SampleRef ref { s["name"].toString(), s["path"].toString() };
-            if (ref.name.isEmpty()) ref.name = ref.path.fromLastOccurrenceOf ("/", false, false).fromLastOccurrenceOf ("\\", false, false);
-            File f;
-            if (File::isAbsolutePath (ref.path) && File (ref.path).existsAsFile()) f = File (ref.path);
-            else if (sessionFile != File() && ref.name.isNotEmpty() && sessionFile.getSiblingFile (ref.name).existsAsFile())
-                f = sessionFile.getSiblingFile (ref.name);   // moved together with the session file
+            const File f = ixi::SessionStore::resolveFile (s, sessionFile, ref.name);
             if (f != File()) ref.path = f.getFullPathName();
             bool loaded = false;
             for (auto& it : library) loaded |= it->path == ref.path;
@@ -801,9 +975,12 @@ bool Model::applySessionJson (const var& data, const File& sessionFile)
     for (int s = 0; s < NUM_SPACES; ++s)
     {
         const var sp = s < spaces->size() ? (*spaces)[s] : var();
-        spaceSampleId[(size_t) s] = 0;
-        pending[(size_t) s].reset();
-        const int idx = (int) num (sp["sample"], -1, 1e6, -1);
+        if (! keepSounds)
+        {
+            spaceSampleId[(size_t) s] = 0;
+            pending[(size_t) s].reset();
+        }
+        const int idx = keepSounds ? -1 : (int) num (sp["sample"], -1, 1e6, -1);
         if (idx >= 0 && idx < (int) refs.size())
         {
             if (auto* item = findSample (refs[(size_t) idx])) spaceSampleId[(size_t) s] = item->id;
@@ -850,6 +1027,15 @@ bool Model::applySessionJson (const var& data, const File& sessionFile)
             setParam (scaleId (s), (float) scale);
         }
     }
+    if (keepSounds)   // a space without a sound takes the other one's, or the first of the library
+        for (int s = 0; s < NUM_SPACES; ++s)
+            if (spaceSample (s) == nullptr && ! pending[(size_t) s] && ! library.empty())
+            {
+                const auto* other = spaceSample (1 - s);
+                spaceSampleId[(size_t) s] = other != nullptr ? other->id : library.front()->id;
+                pushSpaceSample (s);
+            }
+    lastSessionSilent = keepSounds && loadingJobs == 0 && spaceSample (0) == nullptr && spaceSample (1) == nullptr;
     activeSpace = data["activeSpace"].toString() == "B" ? 1 : 0;
     selected.clear();
 
@@ -862,14 +1048,31 @@ bool Model::applySessionJson (const var& data, const File& sessionFile)
     if (! toLoad.isEmpty()) note << "loading " << toLoad.size() << " sample" << (toLoad.size() == 1 ? "" : "s");
     if (! missing.isEmpty()) note << (note.isEmpty() ? "" : DOT) << "missing: " << missing.joinIntoString (", ")
                                   << " (load them and the spaces link automatically)";
+    if (! missingImages.isEmpty())
+    {
+        const String names = missingImages.joinIntoString (", ");
+        note << (note.isEmpty() ? "" : DOT) << "background image not found: " << names;
+        if (restoringState) notifyToast ("Background image not found: " + names + ".", true);
+    }
     lastSessionNote = note;
+    lastSessionMisses = ! missing.isEmpty() || ! missingImages.isEmpty();
     return true;
 }
 
 String Model::selectSession (int index)
 {
     lastSessionNote = {};
+    lastSessionMisses = false;
+    bool preset = false;
+    {
+        const ScopedLock sl (store.lock);
+        const auto it = store.sessions.find (store.keyAt (index));
+        preset = it != store.sessions.end() && it->second.preset;
+    }
     String msg = store.select (index);
+    if (lastSessionMisses) store.messageIsError = true;   // told by the note below
+    if (preset && msg.startsWith ("Session ")) msg = "Preset " + msg.fromFirstOccurrenceOf (" ", false, false);
+    if (preset && lastSessionSilent) msg << " Load a sample to hear it.";
     if (lastSessionNote.isNotEmpty()) msg = msg.upToLastOccurrenceOf (".", false, false) + DOT + lastSessionNote + ".";
     notifySessions();
     return msg;
@@ -877,16 +1080,17 @@ String Model::selectSession (int index)
 
 void Model::newSession()
 {
-    // boxes in the default layout, regions on the whole sounds, both spaces on; the library, the settings and
-    // play stay (DESIGN §6)
+    // boxes in the default layout, regions on the whole sounds and the default settings, as in the other apps;
+    // the library and play stay (DESIGN §6)
     resetBoxes();
     for (int s = 0; s < NUM_SPACES; ++s)
     {
         setParam (clipStartId (s), 0.0f);
         setParam (clipEndId (s), 1.0f);
-        setParam (onId (s), 1.0f);
     }
+    defaultSettings();
     selected.clear();
+    lastSessionSilent = false;
     {
         const ScopedLock sl (store.lock);
         store.selected = {};
@@ -894,11 +1098,12 @@ void Model::newSession()
     notifyBoxes();
     notifySelection();
     notifySpaces();
+    notifySettings();
     notifySessions();
-    notifyToast ("New session: boxes in the default layout, whole sounds, both spaces on (samples kept).");
+    notifyToast ("New session: boxes in the default layout, whole sounds, default settings (samples kept).");
 }
 
-void Model::resetToDefault()
+void Model::defaultSettings()
 {
     setParam ("masterVolume", 0.0f);
     for (int s = 0; s < NUM_SPACES; ++s)
@@ -907,9 +1112,15 @@ void Model::resetToDefault()
         setParam (pitchGridId (s), 0.0f);
         setParam (scaleId (s), (float) ixi::kDefaultScale);
         background[(size_t) s] = DEFAULT_BACKGROUND[s];
+        removeImage (s);
     }
     guidesVisible = true;
     grainMarks = true;
+}
+
+void Model::resetToDefault()
+{
+    defaultSettings();
     notifySettings();
     notifySpaces();
     notifyToast ("Reset to default: every setting (boxes, samples and sessions kept).");
@@ -921,20 +1132,54 @@ ValueTree Model::toValueTree() const
     ValueTree v ("MODEL");
     v.setProperty ("recSource", kRecSourceIds[(int) recSource()], nullptr);
     v.setProperty ("recThreshold", recThresholdDb(), nullptr);
+    v.setProperty ("openSampling", cardOpen[FoldSampling], nullptr);
+    v.setProperty ("openSessions", cardOpen[FoldSessions], nullptr);
+    v.setProperty ("openSettings", cardOpen[FoldSettings], nullptr);
+    for (int i = 0; i < kNumRecSources; ++i)
+        v.setProperty ("recGain_" + String (kRecSourceIds[i]), recGainDb ((RecSource) i), nullptr);
     v.setProperty ("session", JSON::toString (toSessionJson(), true), nullptr);
     store.toState (v);
     return v;
 }
 
-void Model::fromValueTree (const ValueTree& v)
+// states saved before the images were linked keep their copies apart, once each (`images`, by id): back into their sessions
+static void restoreImageData (ValueTree& v)
 {
-    if (! v.hasType ("MODEL")) return;
+    const var pool = JSON::parse (v["images"].toString());
+    if (! pool.isObject()) return;
+    auto fill = [&pool] (var session)
+    {
+        if (const auto* spaces = session["spaces"].getArray())
+            for (auto& sp : *spaces)
+                if (auto* io = sp["image"].getDynamicObject(); io != nullptr && ! io->hasProperty ("data"))
+                    io->setProperty ("data", pool[Identifier (io->getProperty ("id").toString())]);
+    };
+    const var current = JSON::parse (v["session"].toString());
+    fill (current);
+    v.setProperty ("session", JSON::toString (current, true), nullptr);
+    const var list = JSON::parse (v["sessions"].toString());
+    if (const auto* items = list.getArray())
+        for (auto& item : *items) fill (item["data"]);
+    if (v.hasProperty ("sessions")) v.setProperty ("sessions", JSON::toString (list, true), nullptr);
+}
+
+void Model::fromValueTree (const ValueTree& state)
+{
+    if (! state.hasType ("MODEL")) return;
+    ValueTree v = state.createCopy();
+    restoreImageData (v);
     if (! isRecorderActive())
     {
         const String id = v.getProperty ("recSource", kRecSourceIds[(int) RecSource::Input12]).toString();
         for (int i = 0; i < kNumRecSources; ++i) if (id == kRecSourceIds[i]) recorder.source = i;
     }
     recorder.thresholdDb = jlimit (kRecThresholdOff, 0.0f, (float) (double) v.getProperty ("recThreshold", kRecThresholdOff));
+    cardOpen[FoldSampling] = (bool) v.getProperty ("openSampling", false);
+    cardOpen[FoldSessions] = (bool) v.getProperty ("openSessions", false);
+    cardOpen[FoldSettings] = (bool) v.getProperty ("openSettings", true);
+    for (int i = 0; i < kNumRecSources; ++i)
+        recorder.gainDb[i] = jlimit (kRecGainMinDb, kRecGainMaxDb,
+                                     (float) (double) v.getProperty ("recGain_" + String (kRecSourceIds[i]), defaultRecGainDb (i)));
     notifyRecorder();
     store.fromState (v);
     notifySessions();

@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<GRAINBOXSTATE version="1">
+  <PARAMS>
+    <PARAM id="a_amp" value="0.4049999713897705"/>
+    <PARAM id="a_apDecay" value="2.009000062942505"/>
+    <PARAM id="a_apDelay" value="3.006999969482422"/>
+    <PARAM id="a_centre" value="0.8999999761581421"/>
+    <PARAM id="a_centreRandFreq" value="2.5"/>
+    <PARAM id="a_centreRandWidth" value="0.01200000010430813"/>
+    <PARAM id="a_clipEnd" value="1.0"/>
+    <PARAM id="a_clipStart" value="0.0"/>
+    <PARAM id="a_combDecay" value="1.508499979972839"/>
+    <PARAM id="a_combDelay" value="1.20799994468689"/>
+    <PARAM id="a_dur" value="0.1922621428966522"/>
+    <PARAM id="a_durRandFreq" value="1.700000047683716"/>
+    <PARAM id="a_durRandWidth" value="0.02000000141561031"/>
+    <PARAM id="a_on" value="1.0"/>
+    <PARAM id="a_pan" value="0.4059999883174896"/>
+    <PARAM id="a_pitchGrid" value="0.0"/>
+    <PARAM id="a_rate" value="1.0"/>
+    <PARAM id="a_rateRandFreq" value="2.0"/>
+    <PARAM id="a_rateRandWidth" value="0.0300000011920929"/>
+    <PARAM id="a_revVol" value="0.0300000011920929"/>
+    <PARAM id="a_scale" value="6.0"/>
+    <PARAM id="a_trigRate" value="14.31522846221924"/>
+    <PARAM id="b_amp" value="0.2249999940395355"/>
+    <PARAM id="b_apDecay" value="2.009000062942505"/>
+    <PARAM id="b_apDelay" value="3.006999969482422"/>
+    <PARAM id="b_centre" value="0.699999988079071"/>
+    <PARAM id="b_centreRandFreq" value="1.800000071525574"/>
+    <PARAM id="b_centreRandWidth" value="0.01200000010430813"/>
+    <PARAM id="b_clipEnd" value="0.800000011920929"/>
+    <PARAM id="b_clipStart" value="0.2000000029802322"/>
+    <PARAM id="b_combDecay" value="1.30869996547699"/>
+    <PARAM id="b_combDelay" value="1.20799994468689"/>
+    <PARAM id="b_dur" value="0.04496011137962341"/>
+    <PARAM id="b_durRandFreq" value="3.0"/>
+    <PARAM id="b_durRandWidth" value="0.02000000141561031"/>
+    <PARAM id="b_on" value="1.0"/>
+    <PARAM id="b_pan" value="0.4059999883174896"/>
+    <PARAM id="b_pitchGrid" value="2.0"/>
+    <PARAM id="b_rate" value="-0.7999999523162842"/>
+    <PARAM id="b_rateRandFreq" value="1.800000071525574"/>
+    <PARAM id="b_rateRandWidth" value="0.0300000011920929"/>
+    <PARAM id="b_revVol" value="0.0300000011920929"/>
+    <PARAM id="b_scale" value="1.0"/>
+    <PARAM id="b_trigRate" value="17.56733322143555"/>
+    <PARAM id="masterVolume" value="-6.0"/>
+    <PARAM id="play" value="1.0"/>
+  </PARAMS>
+  <MODEL recSource="in12" recThreshold="-61.0" session="{&quot;app&quot;: &quot;GrainBox&quot;, &quot;version&quot;: 1, &quot;savedAt&quot;: &quot;2026-12-25T20:26:20.129Z&quot;, &quot;samples&quot;: [{&quot;path&quot;: &quot;@DATA@/amiu.aif&quot;, &quot;name&quot;: &quot;amiu.aif&quot;}, {&quot;path&quot;: &quot;@DATA@/hole.aif&quot;, &quot;name&quot;: &quot;hole.aif&quot;}], &quot;activeSample&quot;: 0, &quot;spaces&quot;: [{&quot;name&quot;: &quot;A&quot;, &quot;sample&quot;: 0, &quot;on&quot;: true, &quot;clip&quot;: {&quot;start&quot;: 0.0, &quot;end&quot;: 1.0}, &quot;boxes&quot;: [{&quot;name&quot;: &quot;Orange&quot;, &quot;x&quot;: 0.59, &quot;y&quot;: 0.65}, {&quot;name&quot;: &quot;Pale orange&quot;, &quot;x&quot;: 0.05, &quot;y&quot;: 0.17}, {&quot;name&quot;: &quot;Red&quot;, &quot;x&quot;: 0.33, &quot;y&quot;: 0.75}, {&quot;name&quot;: &quot;Pale red&quot;, &quot;x&quot;: 0.1, &quot;y&quot;: 0.2}, {&quot;name&quot;: &quot;Blue&quot;, &quot;x&quot;: 0.9, &quot;y&quot;: 0.6}, {&quot;name&quot;: &quot;Pale blue&quot;, &quot;x&quot;: 0.03, &quot;y&quot;: 0.25}, {&quot;name&quot;: &quot;Yellow&quot;, &quot;x&quot;: 0.4, &quot;y&quot;: 0.45}, {&quot;name&quot;: &quot;Green&quot;, &quot;x&quot;: 0.5, &quot;y&quot;: 0.1}, {&quot;name&quot;: &quot;Violet&quot;, &quot;x&quot;: 0.2, &quot;y&quot;: 0.15}, {&quot;name&quot;: &quot;Teal&quot;, &quot;x&quot;: 0.3, &quot;y&quot;: 0.1}], &quot;backgroundColor&quot;: &quot;#ffffff&quot;, &quot;pitchGrid&quot;: &quot;off&quot;, &quot;scale&quot;: &quot;minpenta&quot;}, {&quot;name&quot;: &quot;B&quot;, &quot;sample&quot;: 1, &quot;on&quot;: true, &quot;clip&quot;: {&quot;start&quot;: 0.2, &quot;end&quot;: 0.8}, &quot;boxes&quot;: [{&quot;name&quot;: &quot;Orange&quot;, &quot;x&quot;: 0.3, &quot;y&quot;: 0.7}, {&quot;name&quot;: &quot;Pale orange&quot;, &quot;x&quot;: 0.05, &quot;y&quot;: 0.3}, {&quot;name&quot;: &quot;Red&quot;, &quot;x&quot;: 0.15, &quot;y&quot;: 0.3}, {&quot;name&quot;: &quot;Pale red&quot;, &quot;x&quot;: 0.1, &quot;y&quot;: 0.18}, {&quot;name&quot;: &quot;Blue&quot;, &quot;x&quot;: 0.7, &quot;y&quot;: 0.2}, {&quot;name&quot;: &quot;Pale blue&quot;, &quot;x&quot;: 0.03, &quot;y&quot;: 0.18}, {&quot;name&quot;: &quot;Yellow&quot;, &quot;x&quot;: 0.4, &quot;y&quot;: 0.25}, {&quot;name&quot;: &quot;Green&quot;, &quot;x&quot;: 0.5, &quot;y&quot;: 0.1}, {&quot;name&quot;: &quot;Violet&quot;, &quot;x&quot;: 0.2, &quot;y&quot;: 0.13}, {&quot;name&quot;: &quot;Teal&quot;, &quot;x&quot;: 0.3, &quot;y&quot;: 0.1}], &quot;backgroundColor&quot;: &quot;#223344&quot;, &quot;pitchGrid&quot;: &quot;scale&quot;, &quot;scale&quot;: &quot;major&quot;}], &quot;activeSpace&quot;: &quot;B&quot;, &quot;guides&quot;: true, &quot;grainMarks&quot;: false, &quot;masterVol&quot;: -6.0}"
+         sessions="[{&quot;key&quot;: &quot;grainbox-test.json&quot;, &quot;file&quot;: &quot;@DATA@/grainbox-test.json&quot;, &quot;data&quot;: {&quot;app&quot;: &quot;GrainBox&quot;, &quot;version&quot;: 1, &quot;savedAt&quot;: &quot;2026-12-25T20:26:20.109Z&quot;, &quot;samples&quot;: [{&quot;path&quot;: &quot;@DATA@/amiu.aif&quot;, &quot;name&quot;: &quot;amiu.aif&quot;}, {&quot;path&quot;: &quot;/nowhere/hole.aif&quot;, &quot;name&quot;: &quot;hole.aif&quot;}], &quot;activeSample&quot;: 0, &quot;spaces&quot;: [{&quot;name&quot;: &quot;A&quot;, &quot;sample&quot;: 0, &quot;on&quot;: true, &quot;clip&quot;: {&quot;start&quot;: 0.0, &quot;end&quot;: 1.0}, &quot;boxes&quot;: [{&quot;name&quot;: &quot;Orange&quot;, &quot;x&quot;: 0.59, &quot;y&quot;: 0.65}, {&quot;name&quot;: &quot;Pale orange&quot;, &quot;x&quot;: 0.05, &quot;y&quot;: 0.17}, {&quot;name&quot;: &quot;Red&quot;, &quot;x&quot;: 0.33, &quot;y&quot;: 0.75}, {&quot;name&quot;: &quot;Pale red&quot;, &quot;x&quot;: 0.1, &quot;y&quot;: 0.2}, {&quot;name&quot;: &quot;Blue&quot;, &quot;x&quot;: 0.9, &quot;y&quot;: 0.6}, {&quot;name&quot;: &quot;Pale blue&quot;, &quot;x&quot;: 0.03, &quot;y&quot;: 0.25}, {&quot;name&quot;: &quot;Yellow&quot;, &quot;x&quot;: 0.4, &quot;y&quot;: 0.45}, {&quot;name&quot;: &quot;Green&quot;, &quot;x&quot;: 0.5, &quot;y&quot;: 0.1}, {&quot;name&quot;: &quot;Violet&quot;, &quot;x&quot;: 0.2, &quot;y&quot;: 0.15}, {&quot;name&quot;: &quot;Teal&quot;, &quot;x&quot;: 0.3, &quot;y&quot;: 0.1}], &quot;backgroundColor&quot;: &quot;#ffffff&quot;, &quot;pitchGrid&quot;: &quot;off&quot;, &quot;scale&quot;: &quot;minpenta&quot;}, {&quot;name&quot;: &quot;B&quot;, &quot;sample&quot;: 1, &quot;on&quot;: false, &quot;clip&quot;: {&quot;start&quot;: 0.2, &quot;end&quot;: 0.8}, &quot;boxes&quot;: [{&quot;name&quot;: &quot;Orange&quot;, &quot;x&quot;: 0.48, &quot;y&quot;: 0.5}, {&quot;name&quot;: &quot;Pale orange&quot;, &quot;x&quot;: 0.05, &quot;y&quot;: 0.3}, {&quot;name&quot;: &quot;Red&quot;, &quot;x&quot;: 0.15, &quot;y&quot;: 0.3}, {&quot;name&quot;: &quot;Pale red&quot;, &quot;x&quot;: 0.1, &quot;y&quot;: 0.18}, {&quot;name&quot;: &quot;Blue&quot;, &quot;x&quot;: 0.7, &quot;y&quot;: 0.2}, {&quot;name&quot;: &quot;Pale blue&quot;, &quot;x&quot;: 0.03, &quot;y&quot;: 0.18}, {&quot;name&quot;: &quot;Yellow&quot;, &quot;x&quot;: 0.4, &quot;y&quot;: 0.25}, {&quot;name&quot;: &quot;Green&quot;, &quot;x&quot;: 0.5, &quot;y&quot;: 0.1}, {&quot;name&quot;: &quot;Violet&quot;, &quot;x&quot;: 0.2, &quot;y&quot;: 0.13}, {&quot;name&quot;: &quot;Teal&quot;, &quot;x&quot;: 0.3, &quot;y&quot;: 0.1}], &quot;backgroundColor&quot;: &quot;#223344&quot;, &quot;pitchGrid&quot;: &quot;scale&quot;, &quot;scale&quot;: &quot;major&quot;}], &quot;activeSpace&quot;: &quot;A&quot;, &quot;guides&quot;: true, &quot;grainMarks&quot;: false, &quot;masterVol&quot;: -6.0}}]"
+         selectedSession="grainbox-test.json"/>
+</GRAINBOXSTATE>

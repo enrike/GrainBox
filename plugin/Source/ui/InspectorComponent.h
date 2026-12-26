@@ -1,4 +1,4 @@
-// GrainBox — right panel in cards: SPACE, SAMPLING, SETTINGS & SESSIONS (docs/DESIGN.md §5).
+// GrainBox — right panel in cards: SPACE, SAMPLING, SESSIONS, SETTINGS; the last three fold (docs/DESIGN.md §5, guide §3).
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
@@ -58,6 +58,24 @@ public:
     void syncFromModel();
     int idealHeight() const { return contentHeight; }
     std::function<void()> onToggleGuides, onLoadSamples, onSaveSession, onImportSession;
+    std::function<void()> onHeightChanged;   // a card was folded or opened
+    std::function<void()> onLoadImage;       // the active space's background image (decision 31)
+
+    // cards that fold (guide §3): a click on the title line
+    void setCardOpen (int card, bool open);
+    bool isCardOpen (int card) const { return model.cardOpen[(size_t) card]; }
+    juce::Rectangle<int> foldLine (int card) const { return foldLines[(size_t) card]; }
+    void mouseUp (const juce::MouseEvent&) override;
+    void mouseMove (const juce::MouseEvent&) override;
+    juce::String sessionsBadgeText() const { return sessionsBadge.getText(); }
+    bool sessionsBadgeShown() const { return sessionsBadge.isVisible(); }
+    bool samplingControlsShown() const { return recSourceBox.isVisible(); }
+    ixi::ui::ConfirmButton resetBtn { "reset to default", ixi::ui::StyledButton::danger(), 10.0f };
+    // background image of the active space (guide §3, decision 31)
+    ixi::ui::StyledButton imageBtn { "Load Image", ixi::ui::StyledButton::normal(), 10.0f },
+                          imageX { ixi::ui::u8 (IXI_TIMES), ixi::ui::StyledButton::danger(), 12.0f };
+    juce::Slider imageAmount { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };
+    ixi::ui::SegmentedToggle imageFit { "Stretch", "Crop", ixi::ui::slate800 };
 
     void paint (juce::Graphics&) override;
     void resized() override;
@@ -68,6 +86,8 @@ public:
     ChoiceToggle spaceSeg { { "A", "B" }, ixi::ui::slate800 };
     ixi::ui::RegionSection region;   // the active space's region (guide §3, as Lauki)
     juce::ComboBox gridBox, scaleBox;
+    juce::Slider recThreshold { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };
+    juce::Slider recGain { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };
     ixi::ui::StyledButton bgBtn[NUM_SPACES];
     ixi::ui::SegmentedToggle& onToggle() { return onRow.seg; }
 
@@ -115,15 +135,21 @@ private:
     ixi::ui::Badge recBadge;
     RecMeter recMeter;
     Txt recSourceLbl, recStartLbl, recStartVal { ixi::ui::mono (10.0f), ixi::ui::slate700, juce::Justification::centredRight };
+    Txt recGainLbl, recGainVal { ixi::ui::mono (10.0f), ixi::ui::slate700, juce::Justification::centredRight };
     juce::ComboBox recSourceBox;
-    juce::Slider recThreshold { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };
     Btn recBtn { {}, Btn::danger(), 12.0f };
     double lastRecTick = 0;
     bool recBlink = false;
 
-    // SETTINGS & SESSIONS
-    ixi::ui::Heading settingsHead { "Settings & Sessions" };
-    Txt bgLbl;
+    // SESSIONS, SETTINGS
+    ixi::ui::Heading sessionsHead { "Sessions" }, settingsHead { "Settings" };
+    ixi::ui::Badge sessionsBadge;
+    std::array<juce::Rectangle<int>, Model::NumFoldCards> foldLines;
+    std::array<bool, Model::NumFoldCards> laidOutOpen {};
+    bool laidOutImage = false;   // the Amount and Fit rows show with an image
+    void relayoutIfFoldsChanged();
+    Txt bgLbl, imageLbl, amountLbl, fitLbl;
+    Txt amountVal { ixi::ui::mono (10.0f), ixi::ui::slate700, juce::Justification::centredRight };
     Btn guidesBtn { "Hide Guides (G)", Btn::normal(), 11.0f };
     ToggleRow marksRow { juce::Colour (0xff2563eb) };
 
@@ -137,10 +163,14 @@ class InspectorComponent : public juce::Component
 public:
     InspectorComponent (Model& m, juce::AudioProcessorValueTreeState& a) : content (m, a)
     {
+        content.onHeightChanged = [this] { resized(); };
         viewport.setViewedComponent (&content, false);
         viewport.setScrollBarsShown (true, false);
         viewport.setScrollBarThickness (8);
         addAndMakeVisible (viewport);
+        // or a click on the panel gives the keyboard to its first menu, which takes the arrows (guide §10)
+        for (juce::Component* c : { (juce::Component*) this, (juce::Component*) &viewport, (juce::Component*) &content })
+            c->setMouseClickGrabsKeyboardFocus (false);
     }
     void paint (juce::Graphics& g) override { g.fillAll (ixi::ui::panel); }
     void resized() override

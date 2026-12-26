@@ -120,10 +120,10 @@ closed and when rendering offline. Two `GrainSpace`s, summed into the master.
 - Sample library (loading on a thread pool), the sample of each space, regions; delete / delete all as the guide
   (a space whose sample is deleted takes the next one, or none).
 - SAMPLING (`SampleRecorder` from SpinDrum / Lauki): a recording goes into the library and becomes the **active
-  space's** sound. Sessions (`SessionStore` template), toasts.
+  space's** sound. Gain per source before the meter and Start at (decision 28). Sessions (`SessionStore` template), toasts.
 
 **Top bar** (template): GrainBox + v0.1.0 + the ixi logo, which is the link to the site (guide §3); **Play / Stop** (Space); master box (badge
-"CPU 12 % · 24 grains", L/R meters, Vol); Rec WAV; Help; Hide Panel (panel icon + text, as every app).
+"CPU 12 % · 24 grains", L/R meters, Vol); Rec WAV; Help; Hide Panel (panel icon + text, as every app); Full Screen (V / F11, only the field; decision 29).
 
 **Field** (`ui/FieldComponent`), per half:
 - background colour (setting, default white); with guides on (G): the faint waveform of the region (slate 300,
@@ -151,9 +151,10 @@ the first one becomes that space's sound.
   menu; `Load Sample(s) | delete | delete all`; separator; `Region (Start / End)` with Full and In / Dur / Out (guide, `ixi/ui/RegionEditor.h`, as Lauki); separator; title `Pitch grid (Red box)` and
   the **Grid** row of the active space (decision 23): label, grid menu (92 px), scale menu.
 - (The BOX card of v0.1.0 was removed: it repeated the field's tooltip and drag label, decision 12.)
-- **SAMPLING** (guide, R).
-- **SETTINGS & SESSIONS** (guide): Session rows; Background with two swatches A | B (decision 24) | Hide Guides (G);
-  Grain marks on / off.
+- **SAMPLING** (guide, R), **SESSIONS** (the Session rows: combo, ×, Save, Import; new session) and **SETTINGS**
+  (Background with two swatches A | B (decision 24) | Hide Guides (G); Image A / B with Amount and Fit, the active
+  space's background picture (decision 31); Grain marks on / off; reset to default, the
+  last row on the right). The three fold with a click on their title line (decision 30).
 
 **Help**: The idea · Get started · The two spaces · The boxes (the full legend with what each axis does, ReadMe
 wording) · Sounds and regions · Sampling · Settings & top bar · Shortcuts · about (GPL, ixi audio, "grainBox 0.1
@@ -166,8 +167,10 @@ Guide §5: JSON with `"app": "GrainBox"`, schema 1, the library (`samples: [{pat
 name; grid and scale by id as the other apps: `"scale"`, `"minpenta"`), plus `grainMarks`, `masterVol`. A v0.1.0
 session's top-level `backgroundColor` goes to both halves. Name `grainbox-<sample of A>-<date>.json`. Switching never starts or stops play; the
 boxes jump to their new places (the parameters follow).
-- `new session`: keeps the library; boxes back to the default layout, regions to the whole sound, both spaces On; no
-  session selected.
+- A space's background image is linked: `image: { path, name, amount, fit }` (decision 31). A session without the `samples`
+  key (a preset) keeps each space's sound and image (decision 32).
+- `new session`: keeps the library; boxes back to the default layout, regions to the whole sound, every setting back to default
+  (as `reset to default`), no background images; no session selected; does not touch play.
 - `reset to default`: settings back to default (backgrounds, grain marks, pitch grids Off / Minor pentatonic, master
   Vol, spaces On); keeps the boxes,
   the samples and the list; does not touch play.
