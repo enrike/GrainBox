@@ -123,7 +123,7 @@ closed and when rendering offline. Two `GrainSpace`s, summed into the master.
   space's** sound. Gain per source before the meter and Start at (decision 28). Sessions (`SessionStore` template), toasts.
 
 **Top bar** (template): GrainBox + v0.1.0 + the ixi logo, which is the link to the site (guide §3); **Play / Stop** (Space); master box (badge
-"CPU 12 % · 24 grains", L/R meters, Vol); Rec WAV; Help; Hide Panel (panel icon + text, as every app); Full Screen (V / F11, only the field; decision 29).
+"CPU 12 % · 24 grains", L/R meters, Vol); Rec WAV; Help; the panel button and the full screen button (V / F11, only the field; decision 29), icons without text (decision 36).
 
 **Field** (`ui/FieldComponent`), per half:
 - background colour (setting, default white); with guides on (G): the faint waveform of the region (slate 300,
@@ -141,7 +141,8 @@ closed and when rendering offline. Two `GrainSpace`s, summed into the master.
 
 **Mouse**: click a box = select it (and its space becomes active); Shift-click adds / removes; drag = move the
 selection; drag on empty space = box selection (over both halves); click on empty space = deselect and make that
-half active; right-click on a half = that space On / Off; drop audio files on a half = load them into the library,
+half active; double-click on the background = that space On / Off; right-click on a half = its menu, right-drag to the
+other half = copy the sound (Shift: all) (decision 37); drop audio files on a half = load them into the library,
 the first one becomes that space's sound.
 
 **Keys** (18): Space, Esc, H / ?, G, R, arrows (0.01, Shift 0.05), Ctrl/Cmd+A, Tab, 1…9 / 0.

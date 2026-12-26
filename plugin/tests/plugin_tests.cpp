@@ -303,8 +303,14 @@ struct Runner : private Timer
                     editor->keyPressed (KeyPress ('h', {}, 'h'));
                     check (editor->getHelp().isVisible() && editor->getHelp().getBounds() == editor->getLocalBounds(), "Help works in full screen");
                     editor->keyPressed (KeyPress (KeyPress::escapeKey));
-                    check (! editor->getHelp().isVisible() && editor->isFullScreen(), "Esc closes the help first");
+                    editor->keyPressed (KeyPress (KeyPress::escapeKey));   // auto-repeat of the held key
+                    check (! editor->getHelp().isVisible() && editor->isFullScreen(), "Esc closes the help first, and held it does no more");
+                    editor->keyStateChanged (false);   // released
+                    m.selectOnly (boxKey (0, 0));
                     editor->keyPressed (KeyPress (KeyPress::escapeKey));
+                    editor->keyStateChanged (false);
+                    check (m.selected.size() == 1, "Esc leaves full screen with the selection kept");
+                    m.clearSelection();
                     check (! editor->isFullScreen() && m.isPlaying() && bar.isVisible() && editor->getInspector().isVisible()
                                && field.getY() == 44 && field.getRight() < editor->getInspector().getX(),
                            "Esc leaves full screen, the sound goes on, the bar and the panel are back");
@@ -321,6 +327,34 @@ struct Runner : private Timer
                     check (! editor->isFullScreen() && ! editor->exitButtonShown(), "V again: back");
                     editor->setSize (900, 600);
                     check (! bar.fullScreenButtonShown(), "the Full Screen button hides when the bar has no room");
+                    snapshot ("bar_900@2x.png", 2.0f);
+                    int first = 900;
+                    while (first < 1280 && ! bar.fullScreenButtonShown()) editor->setSize (++first, 600);
+                    snapshot ("bar_first@2x.png", 2.0f);
+                    check (first < 1145, "and shows from " + String (first) + " px");
+                    editor->setSize (1280, 820);
+                    // icons without text, with a tooltip and a title
+                    ixi::ui::StyledButton* panelButton = nullptr;
+                    ixi::ui::StyledButton* fullButton = nullptr;
+                    for (auto* c : bar.getChildren())
+                        if (auto* b = dynamic_cast<ixi::ui::StyledButton*> (c))
+                        {
+                            if (b->getTitle().endsWith ("Panel")) panelButton = b;
+                            if (b->getTitle() == "Full Screen") fullButton = b;
+                        }
+                    check (panelButton != nullptr && fullButton != nullptr && panelButton->getButtonText().isEmpty() && fullButton->getButtonText().isEmpty()
+                               && panelButton->getWidth() == 32 && fullButton->getWidth() == 32 && panelButton->getRight() < fullButton->getX(),
+                           "Panel and Full Screen: icons without text, the last two of the bar");
+                    if (panelButton != nullptr)
+                    {
+                        const String was = panelButton->getTooltip();
+                        panelButton->onClick();
+                        check (was == "Hide the panel" && panelButton->getTooltip() == "Show the panel" && ! editor->getInspector().isVisible(), "the panel button hides the panel, and its tooltip follows");
+                        snapshot ("bar_hidden@2x.png", 2.0f);
+                        panelButton->onClick();
+                        check (editor->getInspector().isVisible() && panelButton->getTitle() == "Hide Panel", "and shows it again");
+                        snapshot ("bar_shown@2x.png", 2.0f);
+                    }
                     editor->setSize (1280, 820);
                 }
                 editor->keyPressed (KeyPress ('h', {}, 'h'));
@@ -328,8 +362,35 @@ struct Runner : private Timer
                 snapshot ("help.png");
                 editor->keyPressed (KeyPress (KeyPress::escapeKey));
                 check (! editor->getHelp().isVisible() && m.isPlaying(), "Esc closes it (and only that)");
-                editor->keyPressed (KeyPress (KeyPress::escapeKey));
-                check (! m.isPlaying(), "Esc again: stop");
+                {
+                    // ---- Esc: one step back, never stops the sound (guide §3, decision 35)
+                    auto esc = [&] { editor->keyStateChanged (false); editor->keyPressed (KeyPress (KeyPress::escapeKey)); };
+                    const int a = boxKey (0, 0), b = boxKey (0, 6);
+                    m.setSelection ({ a, b });
+                    const auto p0 = m.boxPos (0, 0), p6 = m.boxPos (0, 6);
+                    const auto from = field.boxCentre (a);
+                    field.mouseDown (mouseAt (field, from));
+                    field.mouseDrag (mouseAt (field, from.translated (30, -40)));
+                    const bool went = m.boxPos (0, 0).getDistanceFrom (p0) > 0.02f && m.boxPos (0, 6).getDistanceFrom (p6) > 0.02f;
+                    esc();
+                    field.mouseDrag (mouseAt (field, from.translated (60, -40)));   // the button is still down
+                    field.mouseUp (mouseAt (field, from.translated (60, -40)));
+                    check (went && m.boxPos (0, 0).getDistanceFrom (p0) < 1e-4f && m.boxPos (0, 6).getDistanceFrom (p6) < 1e-4f && m.selected.size() == 2,
+                           "Esc cancels a drag: the boxes go back, still selected");
+                    field.mouseDown (mouseAt (field, emptyPoint (field, 0)));
+                    field.mouseDrag (mouseAt (field, emptyPoint (field, 0).translated (900, 700)));
+                    const bool framed = m.selected.size() > 2;
+                    esc();
+                    field.mouseUp (mouseAt (field, emptyPoint (field, 0)));
+                    check (framed && m.selected == std::set<int> { a, b }, "Esc cancels a frame: the selection there was");
+                    esc();
+                    check (m.selected.empty(), "Esc clears the selection");
+                    for (int i = 0; i < 4; ++i) esc();
+                    render (20, *proc);
+                    check (m.isPlaying() && render (40, *proc) > 1.0e-4f, "Esc again and again: it goes on sounding");
+                    editor->keyStateChanged (false);
+                }
+                m.togglePlay();
                 render (4, *proc);
                 const float rms = render (4, *proc);
                 check (rms < 1.0e-6f, "stopped: silence after the 30 ms fade (rms " + String (rms, 7) + ")");
@@ -368,15 +429,117 @@ struct Runner : private Timer
                 check (near (to.x, from.x + 0.1f, 0.01f) && near (to.y, from.y + 0.1f, 0.01f), "drag moves the box (x +0.1, y +0.1)");
                 check (near (m.spaceParam (0, Dur), mapParam (Dur, to.x), 1e-4f), "and the grain duration follows the box");
                 check (field.boxAt (field.boxCentre (boxKey (0, 0))) == boxKey (0, 0), "boxAt finds it at its new place");
-                // right click on a half: that space off / on
+                // double-click on the background of a half: that space off / on (decision 37)
                 const auto eb = emptyPoint (field, 1);
-                field.mouseDown (mouseAt (field, eb, ModifierKeys::rightButtonModifier));
-                check (! m.isSpaceOn (1), "right click on B: B off");
+                auto twice = [&] (Point<float> p1, Point<float> p2, int clicks = 2)
+                {
+                    for (auto p : { p1, p2 }) { field.mouseDown (mouseAt (field, p, left)); field.mouseUp (mouseAt (field, p, left)); }
+                    const auto e = mouseAt (field, p2, left);
+                    field.mouseDoubleClick (MouseEvent (e.source, p2, left, 1.0f, 0, 0, 0, 0, &field, &field, e.eventTime, p2, e.eventTime, clicks, false));
+                };
+                twice (eb, eb);
+                check (! m.isSpaceOn (1), "double-click on B's background: B off");
                 render (10, *proc);
                 check (m.engineGrains (1) == 0, "B off: its grains are gone");
                 snapshot ("editor_b_off.png");
-                field.mouseDown (mouseAt (field, eb, ModifierKeys::rightButtonModifier));
-                check (m.isSpaceOn (1), "right click again: B on");
+                twice (eb, eb, 3);
+                check (! m.isSpaceOn (1), "a third click does not count as another double-click");
+                twice (eb, eb);
+                check (m.isSpaceOn (1), "double-click again: B on");
+                const auto onBox = field.boxCentre (boxKey (1, 4));
+                twice (onBox, onBox);
+                twice (onBox, eb);
+                check (m.isSpaceOn (1), "a double-click on a box, or with one click on it, does not switch the space off");
+
+                // ---- right button (decision 37): menu at mouse up, copy by dragging
+                {
+                    const auto right = ModifierKeys (ModifierKeys::rightButtonModifier);
+                    const auto rightShift = ModifierKeys (ModifierKeys::rightButtonModifier | ModifierKeys::shiftModifier);
+                    const auto pa = emptyPoint (field, 0), pb = eb;
+                    auto texts = [] (const PopupMenu& menu)
+                    {
+                        StringArray t;
+                        for (PopupMenu::MenuItemIterator it (menu); it.next();)
+                        {
+                            const auto& i = it.getItem();
+                            t.add (i.isSeparator ? "-" : i.text + (i.isEnabled || i.isSectionHeader ? "" : " (off)"));
+                        }
+                        return t.joinIntoString ("|");
+                    };
+                    const String menuB = String::fromUTF8 ("Space B|turn off|import sound\xe2\x80\xa6|sound|copy sound to space A|copy all to space A|-|stop");
+                    check (texts (field.spaceMenu (1)) == menuB, "menu of B: " + texts (field.spaceMenu (1)));
+
+                    auto numMenus = [] { return ModalComponentManager::getInstance()->getNumModalComponents(); };
+                    int menus = numMenus();
+                    auto menuOpened = [&] { const int was = menus; menus = numMenus(); return menus > was; };
+                    m.setActiveSpace (0);
+                    field.mouseDown (mouseAt (field, pb, right));
+                    check (m.isSpaceOn (1) && ! menuOpened(), "right press: nothing yet");
+                    field.mouseUp (mouseAt (field, pb, right));
+                    check (m.isSpaceOn (1) && m.activeSpace == 1 && menuOpened(), "right click: the menu of B, at mouse up; B stays on");
+
+                    field.spaceMenuChosen (1, FieldComponent::mOnOff);
+                    check (! m.isSpaceOn (1) && texts (field.spaceMenu (1)).contains ("|turn on|"), "turn off, and then it says turn on");
+                    field.spaceMenuChosen (1, FieldComponent::mPlay);
+                    check (! m.isPlaying() && texts (field.spaceMenu (1)).endsWith ("|play"), "stop, and then it says play");
+                    field.spaceMenuChosen (1, FieldComponent::mPlay);
+                    check (m.isPlaying(), "play");
+
+                    PopupMenu::dismissAllActiveMenus();
+                    menus = numMenus();
+                    // everything of A and B, to see what a copy changes
+                    auto boxes = [&] (int s) { String t; for (int b = 0; b < NUM_BOXES; ++b) t << m.boxPos (s, b).toString() << ";"; return t; };
+                    const ValueTree before = proc->apvts.copyState();
+                    const auto sound0 = m.spaceSampleId;
+                    const int otherSound = m.library.size() > 1 ? (m.library[0]->id == sound0[1] ? m.library[1]->id : m.library[0]->id) : 0;
+                    check (otherSound > 0, "two sounds in the library for the copies");
+                    m.setSpaceSample (0, otherSound);
+                    m.setRegion (0, 0.2f, 0.6f);
+                    m.setPitchGrid (0, ixi::PitchGrid::Scale);
+                    m.setScale (0, 3);
+                    auto paramsOf = [&] (int s) { String t; for (int p = 0; p < kNumParams; ++p) t << String (m.spaceParam (s, p), 5) << ";"; return t; };
+                    const String paramsB = paramsOf (1);
+                    const String boxesA = boxes (0), boxesB = boxes (1);
+                    check (boxesA != boxesB, "the two spaces have different boxes");
+
+                    field.mouseDown (mouseAt (field, pa, right));
+                    field.mouseDrag (mouseAt (field, pa.translated (30, 0), right));
+                    check (field.copyLabel().isEmpty(), "right drag inside the half: nothing to copy");
+                    field.mouseUp (mouseAt (field, pa.translated (30, 0), right));
+                    check (m.spaceSampleId[1] == sound0[1] && ! menuOpened(), "let go there: no copy, no menu");
+                    field.mouseDown (mouseAt (field, pa, right));
+                    field.mouseDrag (mouseAt (field, pb, right));
+                    editor->keyStateChanged (false);
+                    editor->keyPressed (KeyPress (KeyPress::escapeKey));
+                    editor->keyStateChanged (false);
+                    field.mouseUp (mouseAt (field, pb, right));
+                    check (m.spaceSampleId[1] == sound0[1] && ! menuOpened(), "Esc cancels a copy");
+
+                    field.mouseDown (mouseAt (field, pa, right));
+                    field.mouseDrag (mouseAt (field, pb, right));
+                    check (field.copyLabel() == "copy sound", "over the other half the label says copy sound");
+                    snapshot ("copy_sound@2x.png", 2.0f);
+                    field.mouseDrag (mouseAt (field, pb, rightShift));
+                    check (field.copyLabel() == "copy all", "with Shift: copy all");
+                    field.mouseDrag (mouseAt (field, pb, right));
+                    field.mouseUp (mouseAt (field, pb, right));
+                    check (m.spaceSampleId[1] == otherSound && m.region (1) == m.region (0) && boxes (1) == boxesB && m.pitchGrid (1) == ixi::PitchGrid::Off
+                               && ! m.isSpaceOn (1), "copy sound: the sample and the region; not the boxes, the grid or On / Off");
+                    check (editor->getToast().text == "Sound of space A (" + m.spaceSampleName (0) + ") copied to space B.", "toast: " + editor->getToast().text);
+
+                    field.mouseDown (mouseAt (field, pa, right));
+                    field.mouseDrag (mouseAt (field, pb, rightShift));
+                    field.mouseUp (mouseAt (field, pb, right));   // Shift let go with the button: what the label said
+                    check (boxes (1) == boxesA && m.pitchGrid (1) == ixi::PitchGrid::Scale && m.scaleIndex (1) == 3 && ! m.isSpaceOn (1) && boxes (0) == boxesA,
+                           "copy all: also the boxes and the grid; B still off");
+                    check (editor->getToast().text == "Space A copied to space B.", "toast: " + editor->getToast().text);
+
+                    proc->apvts.replaceState (before);
+                    m.setSpaceSample (0, sound0[0]);
+                    m.setSpaceSample (1, sound0[1]);
+                    m.setSpaceOn (1, true);
+                    check (paramsOf (1) == paramsB, "back to how it was");
+                }
                 // a frame from the top left of A to the bottom right of B: boxes of both spaces
                 const auto ea = emptyPoint (field, 0);
                 field.mouseDown (mouseAt (field, ea, left));
@@ -1238,11 +1401,15 @@ struct Runner : private Timer
                 m.selectOnly (boxKey (0, 0));   // that click cleared the selection
                 m.setPlaying (true);
                 peer->handleKeyPress (KeyPress (KeyPress::escapeKey));
-                check (! m.isPlaying() && arrowsMove(), "Esc stops, and the arrows still move the box");
+                check (m.isPlaying() && m.selected.empty(), "Esc clears the selection, the sound goes on");
+                m.selectOnly (boxKey (0, 0));
+                check (arrowsMove(), "and the arrows still move a box");
                 peer->handleKeyPress (KeyPress (KeyPress::spaceKey, {}, ' '));
-                check (m.isPlaying(), "and Space plays");
+                check (! m.isPlaying(), "and Space stops");
+                editor->keyStateChanged (false);
                 insp.gridBox.grabKeyboardFocus();
                 peer->handleKeyPress (KeyPress (KeyPress::escapeKey));
+                m.selectOnly (boxKey (0, 0));
                 check (arrowsMove(), "Esc in a menu gives the keyboard back to the field");
                 editor->removeFromDesktop();
                 finish();

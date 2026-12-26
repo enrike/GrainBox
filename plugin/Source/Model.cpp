@@ -371,6 +371,40 @@ void Model::setSpaceSample (int space, int sampleId)
     notifySpaces();
 }
 
+void Model::copySpace (int from, int to, bool all)
+{
+    if (from == to || from < 0 || to < 0 || from >= NUM_SPACES || to >= NUM_SPACES) return;
+    const bool sound = hasSound (from);
+    if (! sound && ! all) return;
+    auto copyParam = [this] (const String& a, const String& b)
+    {
+        auto* p = apvts.getParameter (b);
+        p->beginChangeGesture();
+        p->setValueNotifyingHost (apvts.getParameter (a)->getValue());
+        p->endChangeGesture();
+    };
+    if (sound)   // without one the other space keeps its own
+    {
+        spaceSampleId[(size_t) to] = spaceSampleId[(size_t) from];
+        pending[(size_t) to] = pending[(size_t) from];
+        copyParam (clipStartId (from), clipStartId (to));
+        copyParam (clipEndId (from), clipEndId (to));
+        pushSpaceSample (to);
+    }
+    if (all)   // the boxes are the space's settings; On / Off, background and image stay
+    {
+        for (int p = 0; p < kNumParams; ++p) copyParam (paramId (from, p), paramId (to, p));
+        for (int b = 0; b < NUM_BOXES; ++b)
+            for (int i = 0; i < 2; ++i) unused[to][b][i] = unused[from][b][i];
+        copyParam (pitchGridId (from), pitchGridId (to));
+        copyParam (scaleId (from), scaleId (to));
+        notifyBoxes();
+    }
+    notifySpaces();
+    const String a = String ("pace ") + kSpaceNames[from], b = String (" copied to space ") + kSpaceNames[to] + ".";
+    notifyToast (all ? "S" + a + b : "Sound of s" + a + " (" + spaceSampleName (from) + ")" + b);
+}
+
 std::pair<float, float> Model::region (int space) const
 {
     const float s = param (clipStartId (space)), e = param (clipEndId (space));

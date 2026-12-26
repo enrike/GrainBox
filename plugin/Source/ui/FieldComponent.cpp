@@ -91,6 +91,7 @@ void FieldComponent::timerCallback()
 {
     // a drag whose mouse-up was lost (focus change...) must not stay on
     if (drag != Drag::None && ! ModifierKeys::getCurrentModifiersRealtime().isAnyMouseButtonDown()) endDrag();
+    if (drag == Drag::Copy && moved) updateCopy (copyPos, ModifierKeys::getCurrentModifiersRealtime().isShiftDown());   // also with the pointer still
     tickMarks();
     repaint();
 }
@@ -370,10 +371,13 @@ void FieldComponent::paintBox (Graphics& g, int key)
 void FieldComponent::paintDragLabel (Graphics& g)
 {
     if (drag != Drag::Boxes || ! moved || grabbedKey < 0) return;
-    const String t = boxText (grabbedKey);
+    paintLabel (g, boxText (grabbedKey), boxCentre (grabbedKey));
+}
+
+void FieldComponent::paintLabel (Graphics& g, const String& t, Point<float> c) const
+{
     const auto f = sans (11.0f);
     const float w = textWidth (f, t) + 14, h = 18;
-    const auto c = boxCentre (grabbedKey);
     auto r = Rectangle<float> (c.x + 14, c.y - h - 10, w, h);
     const auto area = getLocalBounds().toFloat().reduced (4);
     if (r.getRight() > area.getRight()) r.setX (c.x - 14 - w);
@@ -409,6 +413,7 @@ void FieldComponent::paint (Graphics& g)
         g.fillPath (dashed);
     }
     paintDragLabel (g);
+    paintCopy (g);
 }
 
 // ---------------------------------------------------------------- mouse
@@ -424,23 +429,41 @@ void FieldComponent::endDrag()
     repaint();
 }
 
+bool FieldComponent::cancelDrag()
+{
+    if (drag == Drag::None) return false;
+    if (drag == Drag::Boxes && moved) model.moveBoxes (dragFrom);   // inside the drag's gesture
+    if (drag == Drag::Frame) model.setSelection (selectedBefore);
+    clickedInGroup = false;
+    endDrag();   // the button may still be down: the rest of the drag does nothing
+    return true;
+}
+
 void FieldComponent::mouseDown (const MouseEvent& e)
 {
     if (drag != Drag::None) endDrag();
+    selectedBefore = model.selected;
     const auto pos = e.position;
     const auto mods = e.mods;
     const int space = spaceAt (pos);
 
     if (mods.isPopupMenu())
     {
-        // right click on a half: that space On / Off (decision 13)
-        model.toggleSpaceOn (space);
-        model.notifyToast ("Space " + String (kSpaceNames[space]) + (model.isSpaceOn (space) ? " on." : " off."));
+        // right button: a click opens the menu of that half (at mouse up), a drag copies it to the other one (decision 37)
+        lastDownEmpty = false;
+        drag = Drag::Copy;
+        moved = false;
+        copyFrom = space;
+        copyAll = false;
+        dragStart = copyPos = pos;
+        startTimerHz (60);
         return;
     }
 
     const bool adds = mods.isShiftDown() || mods.isCommandDown() || mods.isCtrlDown();
     const int key = boxAt (pos);
+    prevDownEmpty = lastDownEmpty;
+    lastDownEmpty = key < 0 && ! adds;
     if (key >= 0)
     {
         if (adds)
@@ -501,6 +524,13 @@ void FieldComponent::mouseDrag (const MouseEvent& e)
         }
         model.moveBoxes (draggedPositions (e.position - dragStart));
     }
+    else if (drag == Drag::Copy)
+    {
+        if (! moved && e.position.getDistanceFrom (dragStart) < COPY_DRAG_PX) return;
+        if (! moved) setMouseCursor (MouseCursor::CopyingCursor);
+        moved = true;
+        updateCopy (e.position, e.mods.isShiftDown());
+    }
     else if (drag == Drag::Frame)
     {
         frame = Rectangle<float> (dragStart, e.position);
@@ -516,14 +546,117 @@ void FieldComponent::mouseDrag (const MouseEvent& e)
     }
 }
 
-void FieldComponent::mouseUp (const MouseEvent&)
+void FieldComponent::mouseUp (const MouseEvent& e)
 {
+    if (drag == Drag::Copy)
+    {
+        const bool click = ! moved && e.position.getDistanceFrom (dragStart) < COPY_DRAG_PX;
+        if (! click) updateCopy (e.position, copyAll);   // Shift: what the label says
+        const int from = copyFrom, to = 1 - copyFrom;
+        const String what = copyLabel();
+        endDrag();
+        if (click)
+        {
+            model.setActiveSpace (from);
+            SafePointer<FieldComponent> safe (this);
+            auto menu = spaceMenu (from);
+            menu.setLookAndFeel (&getLookAndFeel());
+            menu.showMenuAsync (PopupMenu::Options().withTargetComponent (this).withMousePosition(),
+                                [safe, from] (int r) { if (safe != nullptr) safe->spaceMenuChosen (from, r); });
+        }
+        else if (what.isNotEmpty()) model.copySpace (from, to, what == "copy all");
+        return;
+    }
     // a click (no drag) on a box of a group selects only it
     const int key = grabbedKey;
     const bool selectIt = drag == Drag::Boxes && ! moved && clickedInGroup;
     clickedInGroup = false;
     if (drag != Drag::None) endDrag();
     if (selectIt) model.selectOnly (key);
+}
+
+void FieldComponent::mouseDoubleClick (const MouseEvent& e)
+{
+    // on the background only: on a box it would be too easy to silence a space by mistake
+    if (e.getNumberOfClicks() == 2 && prevDownEmpty && lastDownEmpty && ! e.mods.isPopupMenu()) toggleSpace (spaceAt (e.position));
+}
+
+void FieldComponent::toggleSpace (int space)
+{
+    model.toggleSpaceOn (space);
+    model.notifyToast ("Space " + String (kSpaceNames[space]) + (model.isSpaceOn (space) ? " on." : " off."));
+}
+
+// ---------------------------------------------------------------- right button: menu and copy (guide §3, decision 37)
+PopupMenu FieldComponent::spaceMenu (int space) const
+{
+    const String other = String (" to space ") + kSpaceNames[1 - space];
+    PopupMenu m, sound;
+    m.addSectionHeader ("Space " + String (kSpaceNames[space]));
+    m.addItem (mOnOff, model.isSpaceOn (space) ? "turn off" : "turn on");
+    m.addItem (mImport, u8 ("import sound\xe2\x80\xa6"));
+    for (size_t i = 0; i < model.library.size(); ++i)
+        sound.addItem (mSound + (int) i, model.library[i]->name, true, model.library[i]->id == model.spaceSampleId[(size_t) space]);
+    m.addSubMenu ("sound", sound, ! model.library.empty());
+    m.addItem (mCopySound, "copy sound" + other, model.hasSound (space));
+    m.addItem (mCopyAll, "copy all" + other);
+    m.addSeparator();
+    m.addItem (mPlay, model.isPlaying() ? "stop" : "play");
+    return m;
+}
+
+void FieldComponent::spaceMenuChosen (int space, int item)
+{
+    switch (item)
+    {
+        case 0: break;
+        case mOnOff: toggleSpace (space); break;
+        case mImport: if (onImportSound) onImportSound (space); break;
+        case mCopySound: model.copySpace (space, 1 - space, false); break;
+        case mCopyAll: model.copySpace (space, 1 - space, true); break;
+        case mPlay: model.togglePlay(); break;
+        default:
+            if (item >= mSound && item < mSound + (int) model.library.size())
+                model.setSpaceSample (space, model.library[(size_t) (item - mSound)]->id);
+            break;
+    }
+}
+
+String FieldComponent::copyLabel() const
+{
+    if (drag != Drag::Copy || ! moved || ! getLocalBounds().toFloat().contains (copyPos) || spaceAt (copyPos) == copyFrom) return {};
+    return copyAll || ! model.hasSound (copyFrom) ? "copy all" : "copy sound";
+}
+
+void FieldComponent::updateCopy (Point<float> pos, bool shift)
+{
+    if (pos == copyPos && shift == copyAll) return;
+    copyPos = pos;
+    copyAll = shift;
+    repaint();
+}
+
+void FieldComponent::paintCopy (Graphics& g)
+{
+    if (drag != Drag::Copy || ! moved) return;
+    const String text = copyLabel();
+    if (text.isNotEmpty())   // the half that will get it
+    {
+        const auto half = halfBounds (1 - copyFrom);
+        g.setColour (blue.withAlpha (0.07f));
+        g.fillRect (half);
+        g.setColour (blue);
+        g.drawRect (half, 2.0f);
+    }
+    Path path, dotted;
+    path.startNewSubPath (dragStart);
+    path.lineTo (copyPos);
+    const float dashes[] = { 2.0f, 3.0f };
+    PathStrokeType (1.5f).createDashedStroke (dotted, path, dashes, 2);
+    g.setColour (blue);
+    g.fillPath (dotted);
+    g.fillEllipse (Rectangle<float> (5, 5).withCentre (dragStart));
+    if (text.isNotEmpty()) paintLabel (g, text, copyPos);
 }
 
 void FieldComponent::mouseMove (const MouseEvent& e)

@@ -10,6 +10,7 @@ GrainBoxEditor::GrainBoxEditor (GrainBoxProcessor& p)
     : AudioProcessorEditor (p), proc (p), topBar (p), field (p.model),
       inspector (p.model, p.apvts)
 {
+    lnf.setColour (PopupMenu::headerTextColourId, ixi::ui::muted);   // the title of the right-click menu (JUCE's is white)
     setLookAndFeel (&lnf);
     addAndMakeVisible (topBar);
     addAndMakeVisible (field);
@@ -27,6 +28,7 @@ GrainBoxEditor::GrainBoxEditor (GrainBoxProcessor& p)
     auto& c = inspector.content;
     c.onToggleGuides = [this] { toggleGuides(); };
     c.onLoadSamples = [this] { chooseSamples(); };
+    field.onImportSound = [this] (int space) { chooseSamples (space); };
     c.onSaveSession = [this] { saveSession(); };
     c.onImportSession = [this] { importSession(); };
     c.onLoadImage = [this] { chooseImage(); };
@@ -152,6 +154,15 @@ void GrainBoxEditor::toggleGuides()
     proc.model.notifyToast (proc.model.guidesVisible ? "Guides shown." : "Guides hidden.");
 }
 
+static bool isEscDown()
+{
+   #if JUCE_LINUX || JUCE_BSD
+    return isKeyReallyDown (0xff1b);   // XK_Escape
+   #else
+    return KeyPress::isKeyCurrentlyDown (KeyPress::escapeKey);
+   #endif
+}
+
 void GrainBoxEditor::timerCallback()
 {
     topBar.tick();
@@ -159,6 +170,10 @@ void GrainBoxEditor::timerCallback()
     if (! fullScreen) maximise.remember (*this);   // not the full-screen bounds (guide §3)
     else updateExitButton (getMouseXYRelative(), ModifierKeys::currentModifiers.isAnyMouseButtonDown());
     keyStateChanged (false);
+    // an Esc that closed a menu and is still held does nothing more here
+    const bool modal = Component::getCurrentlyModalComponent() != nullptr;
+    if ((modal || wasModal) && isEscDown()) escDown = true;
+    wasModal = modal;
     if (! focusedOnce && isShowing())   // once: the keys work without clicking first
     {
         focusedOnce = true;
@@ -177,6 +192,7 @@ bool GrainBoxEditor::keyStateChanged (bool)
         #endif
        )
         fullKeyDown = false;
+    if (escDown && ! isEscDown()) escDown = false;
     return false;
 }
 
@@ -186,11 +202,16 @@ bool GrainBoxEditor::keyPressed (const KeyPress& k)
     const auto mods = k.getModifiers();
     if (k == KeyPress::escapeKey)
     {
-        if (help.isVisible()) { help.setVisible (false); return true; }
-        if (fullScreen) { setFullScreen (false); return true; }   // the first Esc only leaves: the sound goes on
-        grabKeyboardFocus();           // also out of a text box; with nothing focused the keys would not reach the editor (guide §10)
-        model.setPlaying (false);      // every sound fades out (as Space)
-        topBar.tick();
+        // never stops the sound (guide §3): one press does one thing, the first that applies, and a held key only the first
+        if (escDown) return true;
+        escDown = true;
+        const bool inText = dynamic_cast<TextEditor*> (Component::getCurrentlyFocusedComponent()) != nullptr;
+        if (field.cancelDrag()) {}
+        else if (help.isVisible()) help.setVisible (false);
+        else if (inText) {}                          // only out of it, below
+        else if (fullScreen) setFullScreen (false);
+        else model.clearSelection();
+        grabKeyboardFocus();           // with nothing focused the keys would not reach the editor (guide §10)
         return true;
     }
     if (dynamic_cast<TextEditor*> (Component::getCurrentlyFocusedComponent()) != nullptr && ! help.isVisible()) return false;
@@ -301,17 +322,17 @@ void GrainBoxEditor::openFiles (const Array<File>& files, int targetSpace)
     if (! audio.isEmpty()) model.importAudioFiles (audio, targetSpace);
 }
 
-void GrainBoxEditor::chooseSamples()
+void GrainBoxEditor::chooseSamples (int space)
 {
-    chooser = std::make_unique<FileChooser> ("Load Sample(s)", File::getSpecialLocation (File::userMusicDirectory),
+    chooser = std::make_unique<FileChooser> (space < 0 ? String ("Load Sample(s)") : "Sound for space " + String (grainbox::kSpaceNames[space]), File::getSpecialLocation (File::userMusicDirectory),
                                              // both cases: zenity / kdialog (Linux) match the patterns case-sensitively
                                              "*.wav;*.mp3;*.ogg;*.flac;*.aiff;*.aif;*.m4a;*.aac;"
                                              "*.WAV;*.MP3;*.OGG;*.FLAC;*.AIFF;*.AIF;*.M4A;*.AAC");
     SafePointer<GrainBoxEditor> safe (this);
     chooser->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles | FileBrowserComponent::canSelectMultipleItems,
-                          [safe] (const FileChooser& fc)
+                          [safe, space] (const FileChooser& fc)
                           {
-                              if (safe != nullptr && ! fc.getResults().isEmpty()) safe->proc.model.importAudioFiles (fc.getResults());
+                              if (safe != nullptr && ! fc.getResults().isEmpty()) safe->proc.model.importAudioFiles (fc.getResults(), space);
                           });
 }
 

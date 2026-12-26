@@ -52,8 +52,8 @@ private:
                           peakR { {}, ixi::ui::StyledButton::normal(), 10.0f, true },
                           recBtn { "Rec WAV", ixi::ui::StyledButton::normal(), 12.0f },
                           helpBtn { "Help", ixi::ui::StyledButton::normal(), 12.0f },
-                          panelBtn { "Hide Panel", ixi::ui::StyledButton::normal(), 12.0f },
-                          fullBtn { "Full Screen", ixi::ui::StyledButton::normal(), 12.0f };
+                          panelBtn { {}, ixi::ui::StyledButton::normal(), 12.0f },
+                          fullBtn { {}, ixi::ui::StyledButton::normal(), 12.0f };
     ixi::ui::TextItem volLabel { ixi::ui::sans (10.0f), ixi::ui::slate700 },
                       volValue { ixi::ui::mono (10.0f), ixi::ui::slate700, juce::Justification::centredRight };
     juce::Slider masterVol { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };

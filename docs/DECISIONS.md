@@ -40,7 +40,7 @@ the choice made here is marked *(chosen in the session)*, so the owner can chang
   box; the full legend in Help. No typed values *(chosen in the session)*. The v0.1.0 **BOX card** (selected box
   and a colour legend) was **removed** after the owner tried v0.1.0: it added nothing to what the field shows.
 - **(13) Play / Stop**: button in the top bar and Space, as Slicer / StockSynth; **starts stopped**. Each space has
-  its own **On / Off** (in its card; right-click on a half switches it too, the guide's right-click = mute).
+  its own **On / Off** (in its card; a double-click on a half switches it too; it was the right-click until decision 37).
 - **(14) Recording**: the guide's **Rec WAV** (top bar) replaces `record`; the guide's **SAMPLING card (R)** is in
   v0.1.0.
 - **(15) Plugin type**: **instrument** (as SpinDrum / StockSynth); optional audio input only for sampling; MIDI input
@@ -50,7 +50,7 @@ the choice made here is marked *(chosen in the session)*, so the owner can chang
   axes (Red X, Blue Y, Green X) are state.
 - **(17) Grains**: a pool of **128 grains per space** (the original had 63); when it is full, new grains are dropped
   (as `TGrains`). The top bar's engine badge shows **CPU %** and the **grains in use**.
-- **(18) Keys**: Space = Play / Stop · Esc = close Help, otherwise stop · H / ? = Help · G = guides · R = sampling ·
+- **(18) Keys**: Space = Play / Stop · Esc = one step back, never stops the sound (decision 35; it used to stop) · H / ? = Help · G = guides · R = sampling ·
   arrows = nudge the selection (Shift × 5) · Ctrl/Cmd+A = select all boxes of the active space · Tab = switch the
   active space · 1…9, 0 = select box 1…10 of the active space (legend order, `DESIGN.md` §5).
 - **(19) Automatic motion**: none in v0.1.0.
@@ -136,7 +136,7 @@ the choice made here is marked *(chosen in the session)*, so the owner can chang
 - **(29) Full screen** (guide §3 / §12, from Circles; owner, 2026-12-24). "Full Screen" after Hide Panel (hidden when the
   bar has no room), keys V and F11 in and out (a held key's repeat is ignored until it is released): only the field,
   the top bar and the panel hidden (Help, toasts, menus and keys go on). Esc closes the help first, then leaves full
-  screen without stopping, and only the next one stops. A toast on entering; "Exit Full Screen" at the top right while
+  screen without stopping (decision 35). A toast on entering; "Exit Full Screen" at the top right while
   the pointer is within 60 px of the top and no button is down (a press on the button itself keeps it). Not saved.
   The Standalone uses the guide's `templates/standalone/` (`FullScreen.h/.cpp`, `MaximiseButton.h`, the window's
   destructor in `StandaloneApp.cpp`, from Slicer): on Linux it asks the window manager for
@@ -183,6 +183,19 @@ the choice made here is marked *(chosen in the session)*, so the owner can chang
   the panel gave the keyboard to the Sample menu and the arrows stopped moving the boxes. Now the panel, its viewport
   and its content do not take it (`setMouseClickGrabsKeyboardFocus (false)`); a menu clicked on purpose does.
   After Esc no component had the keyboard and the arrows and Space did nothing until a click: Esc now gives it to the editor.
+- **(35) Esc never stops the sound** (guide §3; owner, 26 Dec 2026: pressed by mistake it would silence a concert). Each
+  press does one thing, the first that applies: cancels a drag on the field (the boxes go back where they were; after a
+  frame, the selection there was), closes the help, leaves a text box, leaves full screen, clears the selection, or
+  nothing. A held Esc does only the first, also after closing a menu. Stopping is Play / Stop and Space.
+- **(36) Panel and Full Screen are icons without text** (guide §3; owner, 26 Dec 2026), `setPanelButton` and
+  `setFullScreenButton` of `IxiUiKit.h`, 32 px each. Full Screen still hides where the bar has no room, in narrower windows than before.
+- **(37) The right button opens the menu of the half** (guide §3; owner, 26 Dec 2026; it switched the space On / Off).
+  "Space A": turn off / turn on, import sound…, sound ▸, copy sound to space B, copy all to space B, stop / play. No reverse:
+  GrainBox has none (a rate below 0 plays backwards). Dragged to the other half it copies the sound, with Shift all.
+  - `copy sound`: the sample and its region. `copy all`: also the ten boxes and the pitch grid, because here the boxes
+    are the settings of the space, not its place *(to be confirmed by the owner)*. The other space keeps its On / Off,
+    its background colour and its image. Without a sound, `copy all` leaves the other space's sound as it is.
+  - Double-click = On / Off only when both clicks are on the background: on a box it would silence a space by mistake.
 - **Errors in red, 5 s** (guide's `Toast.h`): every message says whether it is an error (`Model::notifyToast (text, isError)`,
   `SessionStore::messageIsError`). Files not loaded are listed with the reason.
 - **Sliders pixel by pixel** (guide §3): SAMPLING Gain and Start at and the image's Amount have no step; the numbers next
@@ -204,7 +217,7 @@ the choice made here is marked *(chosen in the session)*, so the owner can chang
 | Toasts | used |
 | ConfirmButton "Sure?" | used (delete, delete all, new session, reset to default) |
 | Help overlay | used (also holds the colour legend, decision 12) |
-| Keyboard | used (decision 18); Del does nothing (fixed boxes); right-click = space On / Off |
+| Keyboard | used (decision 18); Del does nothing (fixed boxes); right-click = menu of the space (decision 37) |
 | Trigger feedback (flash + ring) | **adapted**: grains are not items started by the user; the grain marks on the waveform are the feedback (decision 11) |
 | Selection mark | used, as guide §3 |
 | Sample library row, chooser filters in both cases | used |

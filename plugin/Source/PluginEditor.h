@@ -52,7 +52,7 @@ private:
     void toast (const juce::String& s, bool isError) override { toastView.show (s, isError); toastView.toFront (false); }
     void toggleInspector();
     void toggleGuides();
-    void chooseSamples();
+    void chooseSamples (int space = -1);   // -1: the active one when they are loaded
     void chooseImage();
     void saveSession();
     void importSession();
@@ -73,7 +73,7 @@ private:
     ixi::ui::StyledButton exitFullBtn { "Exit Full Screen", ixi::ui::StyledButton::normal(), 12.0f };
     bool inspectorVisible = true, dragging = false, focusedOnce = false, fullScreen = false;
     int dragSpace = -1;                 // the half under a file drag
-    bool spaceDown = false, fullKeyDown = false;
+    bool spaceDown = false, fullKeyDown = false, escDown = false, wasModal = false;
     void toggleFullScreenKey();
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (GrainBoxEditor)

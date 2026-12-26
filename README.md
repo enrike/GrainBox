@@ -17,7 +17,8 @@ standalone app and as a VST3 / LV2 / AU plugin inside a DAW, on Windows, macOS a
 
 - **Two spaces.** The field is split in two halves, **A** and **B**. Each plays its own sound (or a region of it)
   with its own ten boxes and reverb; both sound together. Click a half or press Tab to make it the active space;
-  right-click a half to switch that space on or off.
+  double-click its background to switch that space on or off; right-click it for its menu (sound, copy to the other
+  space, stop / play), or drag with the right button to the other half to copy its sound (Shift: everything).
 - **Boxes.** Orange: grain duration | grains per second. Red: rate (playback speed, −2…+2, backwards below 0).
   Blue: where in the sound the grains come from (the waveform under the boxes is the sound, start on the left).
   Yellow: pan spread | amplitude. Green: reverb send. Violet and Teal: the reverb's comb and allpass delays and
@@ -152,7 +153,7 @@ the first time (see Install).
   files missing from the menu; buffers never freed; recordings overwriting earlier ones; and the others listed in
   `docs/ORIGINAL.md` §6.
 * **Keys**: Space plays / stops, Tab switches the space, 1…9 / 0 select a box, arrows move it, G guides, R = Sampling,
-  H help, Esc stops (as the other ixi apps).
+  H help, Esc one step back (cancels a drag, closes the help, leaves full screen, clears the selection; it never stops the sound).
 * Runs as a plugin: the grains sound on the audio thread, also with the editor closed and when rendering offline,
   and the DAW project saves the boxes, the regions and the sample paths.
 
