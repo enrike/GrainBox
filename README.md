@@ -152,7 +152,7 @@ the first time (see Install).
   files missing from the menu; buffers never freed; recordings overwriting earlier ones; and the others listed in
   `docs/ORIGINAL.md` §6.
 * **Keys**: Space plays / stops, Tab switches the space, 1…9 / 0 select a box, arrows move it, G guides, R = Sampling,
-  H help, Esc stops (as the other ixi apps).
+  H help, Esc one step back (cancels a drag, closes the help, leaves full screen, clears the selection; it never stops the sound).
 * Runs as a plugin: the grains sound on the audio thread, also with the editor closed and when rendering offline,
   and the DAW project saves the boxes, the regions and the sample paths.
 

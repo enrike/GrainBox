@@ -303,8 +303,14 @@ struct Runner : private Timer
                     editor->keyPressed (KeyPress ('h', {}, 'h'));
                     check (editor->getHelp().isVisible() && editor->getHelp().getBounds() == editor->getLocalBounds(), "Help works in full screen");
                     editor->keyPressed (KeyPress (KeyPress::escapeKey));
-                    check (! editor->getHelp().isVisible() && editor->isFullScreen(), "Esc closes the help first");
+                    editor->keyPressed (KeyPress (KeyPress::escapeKey));   // auto-repeat of the held key
+                    check (! editor->getHelp().isVisible() && editor->isFullScreen(), "Esc closes the help first, and held it does no more");
+                    editor->keyStateChanged (false);   // released
+                    m.selectOnly (boxKey (0, 0));
                     editor->keyPressed (KeyPress (KeyPress::escapeKey));
+                    editor->keyStateChanged (false);
+                    check (m.selected.size() == 1, "Esc leaves full screen with the selection kept");
+                    m.clearSelection();
                     check (! editor->isFullScreen() && m.isPlaying() && bar.isVisible() && editor->getInspector().isVisible()
                                && field.getY() == 44 && field.getRight() < editor->getInspector().getX(),
                            "Esc leaves full screen, the sound goes on, the bar and the panel are back");
@@ -328,8 +334,35 @@ struct Runner : private Timer
                 snapshot ("help.png");
                 editor->keyPressed (KeyPress (KeyPress::escapeKey));
                 check (! editor->getHelp().isVisible() && m.isPlaying(), "Esc closes it (and only that)");
-                editor->keyPressed (KeyPress (KeyPress::escapeKey));
-                check (! m.isPlaying(), "Esc again: stop");
+                {
+                    // ---- Esc: one step back, never stops the sound (guide §3, decision 35)
+                    auto esc = [&] { editor->keyStateChanged (false); editor->keyPressed (KeyPress (KeyPress::escapeKey)); };
+                    const int a = boxKey (0, 0), b = boxKey (0, 6);
+                    m.setSelection ({ a, b });
+                    const auto p0 = m.boxPos (0, 0), p6 = m.boxPos (0, 6);
+                    const auto from = field.boxCentre (a);
+                    field.mouseDown (mouseAt (field, from));
+                    field.mouseDrag (mouseAt (field, from.translated (30, -40)));
+                    const bool went = m.boxPos (0, 0).getDistanceFrom (p0) > 0.02f && m.boxPos (0, 6).getDistanceFrom (p6) > 0.02f;
+                    esc();
+                    field.mouseDrag (mouseAt (field, from.translated (60, -40)));   // the button is still down
+                    field.mouseUp (mouseAt (field, from.translated (60, -40)));
+                    check (went && m.boxPos (0, 0).getDistanceFrom (p0) < 1e-4f && m.boxPos (0, 6).getDistanceFrom (p6) < 1e-4f && m.selected.size() == 2,
+                           "Esc cancels a drag: the boxes go back, still selected");
+                    field.mouseDown (mouseAt (field, emptyPoint (field, 0)));
+                    field.mouseDrag (mouseAt (field, emptyPoint (field, 0).translated (900, 700)));
+                    const bool framed = m.selected.size() > 2;
+                    esc();
+                    field.mouseUp (mouseAt (field, emptyPoint (field, 0)));
+                    check (framed && m.selected == std::set<int> { a, b }, "Esc cancels a frame: the selection there was");
+                    esc();
+                    check (m.selected.empty(), "Esc clears the selection");
+                    for (int i = 0; i < 4; ++i) esc();
+                    render (20, *proc);
+                    check (m.isPlaying() && render (40, *proc) > 1.0e-4f, "Esc again and again: it goes on sounding");
+                    editor->keyStateChanged (false);
+                }
+                m.togglePlay();
                 render (4, *proc);
                 const float rms = render (4, *proc);
                 check (rms < 1.0e-6f, "stopped: silence after the 30 ms fade (rms " + String (rms, 7) + ")");
@@ -1238,11 +1271,15 @@ struct Runner : private Timer
                 m.selectOnly (boxKey (0, 0));   // that click cleared the selection
                 m.setPlaying (true);
                 peer->handleKeyPress (KeyPress (KeyPress::escapeKey));
-                check (! m.isPlaying() && arrowsMove(), "Esc stops, and the arrows still move the box");
+                check (m.isPlaying() && m.selected.empty(), "Esc clears the selection, the sound goes on");
+                m.selectOnly (boxKey (0, 0));
+                check (arrowsMove(), "and the arrows still move a box");
                 peer->handleKeyPress (KeyPress (KeyPress::spaceKey, {}, ' '));
-                check (m.isPlaying(), "and Space plays");
+                check (! m.isPlaying(), "and Space stops");
+                editor->keyStateChanged (false);
                 insp.gridBox.grabKeyboardFocus();
                 peer->handleKeyPress (KeyPress (KeyPress::escapeKey));
+                m.selectOnly (boxKey (0, 0));
                 check (arrowsMove(), "Esc in a menu gives the keyboard back to the field");
                 editor->removeFromDesktop();
                 finish();

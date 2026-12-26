@@ -424,9 +424,20 @@ void FieldComponent::endDrag()
     repaint();
 }
 
+bool FieldComponent::cancelDrag()
+{
+    if (drag == Drag::None) return false;
+    if (drag == Drag::Boxes && moved) model.moveBoxes (dragFrom);   // inside the drag's gesture
+    if (drag == Drag::Frame) model.setSelection (selectedBefore);
+    clickedInGroup = false;
+    endDrag();   // the button may still be down: the rest of the drag does nothing
+    return true;
+}
+
 void FieldComponent::mouseDown (const MouseEvent& e)
 {
     if (drag != Drag::None) endDrag();
+    selectedBefore = model.selected;
     const auto pos = e.position;
     const auto mods = e.mods;
     const int space = spaceAt (pos);

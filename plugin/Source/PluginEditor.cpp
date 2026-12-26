@@ -152,6 +152,15 @@ void GrainBoxEditor::toggleGuides()
     proc.model.notifyToast (proc.model.guidesVisible ? "Guides shown." : "Guides hidden.");
 }
 
+static bool isEscDown()
+{
+   #if JUCE_LINUX || JUCE_BSD
+    return isKeyReallyDown (0xff1b);   // XK_Escape
+   #else
+    return KeyPress::isKeyCurrentlyDown (KeyPress::escapeKey);
+   #endif
+}
+
 void GrainBoxEditor::timerCallback()
 {
     topBar.tick();
@@ -159,6 +168,10 @@ void GrainBoxEditor::timerCallback()
     if (! fullScreen) maximise.remember (*this);   // not the full-screen bounds (guide §3)
     else updateExitButton (getMouseXYRelative(), ModifierKeys::currentModifiers.isAnyMouseButtonDown());
     keyStateChanged (false);
+    // an Esc that closed a menu and is still held does nothing more here
+    const bool modal = Component::getCurrentlyModalComponent() != nullptr;
+    if ((modal || wasModal) && isEscDown()) escDown = true;
+    wasModal = modal;
     if (! focusedOnce && isShowing())   // once: the keys work without clicking first
     {
         focusedOnce = true;
@@ -177,6 +190,7 @@ bool GrainBoxEditor::keyStateChanged (bool)
         #endif
        )
         fullKeyDown = false;
+    if (escDown && ! isEscDown()) escDown = false;
     return false;
 }
 
@@ -186,11 +200,16 @@ bool GrainBoxEditor::keyPressed (const KeyPress& k)
     const auto mods = k.getModifiers();
     if (k == KeyPress::escapeKey)
     {
-        if (help.isVisible()) { help.setVisible (false); return true; }
-        if (fullScreen) { setFullScreen (false); return true; }   // the first Esc only leaves: the sound goes on
-        grabKeyboardFocus();           // also out of a text box; with nothing focused the keys would not reach the editor (guide §10)
-        model.setPlaying (false);      // every sound fades out (as Space)
-        topBar.tick();
+        // never stops the sound (guide §3): one press does one thing, the first that applies, and a held key only the first
+        if (escDown) return true;
+        escDown = true;
+        const bool inText = dynamic_cast<TextEditor*> (Component::getCurrentlyFocusedComponent()) != nullptr;
+        if (field.cancelDrag()) {}
+        else if (help.isVisible()) help.setVisible (false);
+        else if (inText) {}                          // only out of it, below
+        else if (fullScreen) setFullScreen (false);
+        else model.clearSelection();
+        grabKeyboardFocus();           // with nothing focused the keys would not reach the editor (guide §10)
         return true;
     }
     if (dynamic_cast<TextEditor*> (Component::getCurrentlyFocusedComponent()) != nullptr && ! help.isVisible()) return false;

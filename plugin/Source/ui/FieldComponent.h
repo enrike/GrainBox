@@ -42,6 +42,7 @@ public:
     juce::String getTooltip() override;
 
     void invalidateGuides() { guides = {}; repaint(); }
+    bool cancelDrag();                                      // Esc: the boxes, or the selection, as before it; false = no drag
     void tickMarks();                                       // drains the grain events (timer; tests)
 
 private:
@@ -78,7 +79,7 @@ private:
     std::vector<std::pair<int, juce::Point<float>>> dragFrom;   // key -> normalised position at mouse down
     juce::Rectangle<float> frame;
     bool frameAdds = false, moved = false, clickedInGroup = false;
-    std::set<int> frameBase;
+    std::set<int> frameBase, selectedBefore;                // selectedBefore: at mouse down
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (FieldComponent)
 };

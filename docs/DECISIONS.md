@@ -50,7 +50,7 @@ the choice made here is marked *(chosen in the session)*, so the owner can chang
   axes (Red X, Blue Y, Green X) are state.
 - **(17) Grains**: a pool of **128 grains per space** (the original had 63); when it is full, new grains are dropped
   (as `TGrains`). The top bar's engine badge shows **CPU %** and the **grains in use**.
-- **(18) Keys**: Space = Play / Stop · Esc = close Help, otherwise stop · H / ? = Help · G = guides · R = sampling ·
+- **(18) Keys**: Space = Play / Stop · Esc = one step back, never stops the sound (decision 35; it used to stop) · H / ? = Help · G = guides · R = sampling ·
   arrows = nudge the selection (Shift × 5) · Ctrl/Cmd+A = select all boxes of the active space · Tab = switch the
   active space · 1…9, 0 = select box 1…10 of the active space (legend order, `DESIGN.md` §5).
 - **(19) Automatic motion**: none in v0.1.0.
@@ -136,7 +136,7 @@ the choice made here is marked *(chosen in the session)*, so the owner can chang
 - **(29) Full screen** (guide §3 / §12, from Circles; owner, 2026-12-24). "Full Screen" after Hide Panel (hidden when the
   bar has no room), keys V and F11 in and out (a held key's repeat is ignored until it is released): only the field,
   the top bar and the panel hidden (Help, toasts, menus and keys go on). Esc closes the help first, then leaves full
-  screen without stopping, and only the next one stops. A toast on entering; "Exit Full Screen" at the top right while
+  screen without stopping (decision 35). A toast on entering; "Exit Full Screen" at the top right while
   the pointer is within 60 px of the top and no button is down (a press on the button itself keeps it). Not saved.
   The Standalone uses the guide's `templates/standalone/` (`FullScreen.h/.cpp`, `MaximiseButton.h`, the window's
   destructor in `StandaloneApp.cpp`, from Slicer): on Linux it asks the window manager for
@@ -183,6 +183,10 @@ the choice made here is marked *(chosen in the session)*, so the owner can chang
   the panel gave the keyboard to the Sample menu and the arrows stopped moving the boxes. Now the panel, its viewport
   and its content do not take it (`setMouseClickGrabsKeyboardFocus (false)`); a menu clicked on purpose does.
   After Esc no component had the keyboard and the arrows and Space did nothing until a click: Esc now gives it to the editor.
+- **(35) Esc never stops the sound** (guide §3; owner, 26 Dec 2026: pressed by mistake it would silence a concert). Each
+  press does one thing, the first that applies: cancels a drag on the field (the boxes go back where they were; after a
+  frame, the selection there was), closes the help, leaves a text box, leaves full screen, clears the selection, or
+  nothing. A held Esc does only the first, also after closing a menu. Stopping is Play / Stop and Space.
 - **Errors in red, 5 s** (guide's `Toast.h`): every message says whether it is an error (`Model::notifyToast (text, isError)`,
   `SessionStore::messageIsError`). Files not loaded are listed with the reason.
 - **Sliders pixel by pixel** (guide §3): SAMPLING Gain and Start at and the image's Amount have no step; the numbers next
