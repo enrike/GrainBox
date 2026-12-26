@@ -187,6 +187,8 @@ the choice made here is marked *(chosen in the session)*, so the owner can chang
   press does one thing, the first that applies: cancels a drag on the field (the boxes go back where they were; after a
   frame, the selection there was), closes the help, leaves a text box, leaves full screen, clears the selection, or
   nothing. A held Esc does only the first, also after closing a menu. Stopping is Play / Stop and Space.
+- **(36) Panel and Full Screen are icons without text** (guide §3; owner, 26 Dec 2026), `setPanelButton` and
+  `setFullScreenButton` of `IxiUiKit.h`, 32 px each. Full Screen still hides where the bar has no room, in narrower windows than before.
 - **Errors in red, 5 s** (guide's `Toast.h`): every message says whether it is an error (`Model::notifyToast (text, isError)`,
   `SessionStore::messageIsError`). Files not loaded are listed with the reason.
 - **Sliders pixel by pixel** (guide §3): SAMPLING Gain and Start at and the image's Amount have no step; the numbers next

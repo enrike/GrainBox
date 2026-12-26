@@ -327,6 +327,34 @@ struct Runner : private Timer
                     check (! editor->isFullScreen() && ! editor->exitButtonShown(), "V again: back");
                     editor->setSize (900, 600);
                     check (! bar.fullScreenButtonShown(), "the Full Screen button hides when the bar has no room");
+                    snapshot ("bar_900@2x.png", 2.0f);
+                    int first = 900;
+                    while (first < 1280 && ! bar.fullScreenButtonShown()) editor->setSize (++first, 600);
+                    snapshot ("bar_first@2x.png", 2.0f);
+                    check (first < 1145, "and shows from " + String (first) + " px");
+                    editor->setSize (1280, 820);
+                    // icons without text, with a tooltip and a title
+                    ixi::ui::StyledButton* panelButton = nullptr;
+                    ixi::ui::StyledButton* fullButton = nullptr;
+                    for (auto* c : bar.getChildren())
+                        if (auto* b = dynamic_cast<ixi::ui::StyledButton*> (c))
+                        {
+                            if (b->getTitle().endsWith ("Panel")) panelButton = b;
+                            if (b->getTitle() == "Full Screen") fullButton = b;
+                        }
+                    check (panelButton != nullptr && fullButton != nullptr && panelButton->getButtonText().isEmpty() && fullButton->getButtonText().isEmpty()
+                               && panelButton->getWidth() == 32 && fullButton->getWidth() == 32 && panelButton->getRight() < fullButton->getX(),
+                           "Panel and Full Screen: icons without text, the last two of the bar");
+                    if (panelButton != nullptr)
+                    {
+                        const String was = panelButton->getTooltip();
+                        panelButton->onClick();
+                        check (was == "Hide the panel" && panelButton->getTooltip() == "Show the panel" && ! editor->getInspector().isVisible(), "the panel button hides the panel, and its tooltip follows");
+                        snapshot ("bar_hidden@2x.png", 2.0f);
+                        panelButton->onClick();
+                        check (editor->getInspector().isVisible() && panelButton->getTitle() == "Hide Panel", "and shows it again");
+                        snapshot ("bar_shown@2x.png", 2.0f);
+                    }
                     editor->setSize (1280, 820);
                 }
                 editor->keyPressed (KeyPress ('h', {}, 'h'));

@@ -61,7 +61,7 @@ Native (JUCE) port of grainBox (ixi software, 2004, SuperCollider 3).
 - **Background image** (guide §3, decision 31): one per space (Image A / B, Amount, Fit in SETTINGS; dropped on a
   half), a copy in the sessions, each image once in the plugin state; help; tests.
 
-- **Guide: 8a02967** (the guide commit GrainBox is up to date with, guide §1 "Stay in sync").
+- **Guide: 948ad00** (the guide commit GrainBox is up to date with, guide §1 "Stay in sync").
 
 ## Where it stands (2026-12-26) and the next step
 
@@ -77,7 +77,8 @@ Native (JUCE) port of grainBox (ixi software, 2004, SuperCollider 3).
 - Checked here: engine (44.1 / 48 / 96 kHz), plugin and host tests, ASan + UBSan, TSan, the g++-11 build.
 - **For the next release's notes**: automation of **Scale** recorded in a DAW may pick another scale (16 choices now, 9 before).
 - Not done: the folding title lines are still GrainBox's own, not the template's `FoldHead` (they look and work the same).
-- On `esc-never-stops` (from `main`, not merged): Esc never stops the sound (decision 35, SYNC.md row 21) and the guide's new
+- On `esc-never-stops` (from `main`, not merged): Esc never stops the sound (decision 35, SYNC.md row 21), the panel and
+  full screen buttons are icons (decision 36, row 22), and the guide's new
   `RegionEditor.h` (row 20; its "nothing selected" text does not apply: there is always an active space). To be tried by the owner.
 - `reset to default`: the owner thinks it makes little sense now that `new session` does all it does (it only keeps the boxes);
   it is a question for every app (SYNC.md, to think about), nothing decided.

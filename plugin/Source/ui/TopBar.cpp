@@ -113,10 +113,9 @@ TopBar::TopBar (GrainBoxProcessor& p)
     recBtn.onClick = [this] { toggleRecording(); };
     helpBtn.setTooltip ("Quick help (H or ?)");
     helpBtn.onClick = [this] { if (onHelp) onHelp(); };
-    panelBtn.setTooltip ("Show or hide the right panel");
-    panelBtn.setIcon (panelIcon);
+    setPanelButton (panelBtn, true);
     panelBtn.onClick = [this] { if (onToggleInspector) onToggleInspector(); };
-    fullBtn.setTooltip ("Only the field, without the top bar and the panel (V or F11). Esc comes back");
+    setFullScreenButton (fullBtn);
     fullBtn.onClick = [this] { if (onFullScreen) onFullScreen(); };
     for (auto* b : { &recBtn, &helpBtn, &panelBtn, &fullBtn }) addAndMakeVisible (*b);
     updatePeakButtons();
@@ -124,7 +123,7 @@ TopBar::TopBar (GrainBoxProcessor& p)
 
 TopBar::~TopBar() { volAttach.reset(); }
 
-void TopBar::setInspectorVisible (bool on) { panelBtn.setButtonText (on ? "Hide Panel" : "Show Panel"); }
+void TopBar::setInspectorVisible (bool on) { setPanelButton (panelBtn, on); }
 
 void TopBar::toggleRecording()
 {
@@ -220,15 +219,15 @@ void TopBar::paint (Graphics& g)
 
 void TopBar::resized()
 {
-    // Full Screen after Hide Panel, hidden when the bar has no room for it (guide §3)
-    constexpr int fullW = 96;
-    const int need = 14 + 104 + 8 + 52 + 8 + 128 + 8 + (118 + 124 + 2 * 66 + 22 + 76 + 54 + 7 * 6) + 8 + 78 + 8 + 130 + logo.idealWidth();
+    // the panel and full screen buttons are icons (guide §3); Full Screen hides when the bar has no room for it
+    constexpr int fullW = kIconButtonWidth;
+    const int need = 14 + kIconButtonWidth + 8 + 52 + 8 + 128 + 8 + (118 + 124 + 2 * 66 + 22 + 76 + 54 + 7 * 6) + 8 + 78 + 8 + 130 + logo.idealWidth();
     const bool withFull = getWidth() >= need + fullW + 8;
     fullBtn.setVisible (withFull);
     auto r = getLocalBounds().reduced (14, 0).withTrimmedBottom (1);
     auto place = [&] (Component& c, int w, int ch = 26) { c.setBounds (r.removeFromRight (w).withSizeKeepingCentre (w, ch)); r.removeFromRight (8); };
     if (withFull) place (fullBtn, fullW);
-    place (panelBtn, 104);
+    place (panelBtn, kIconButtonWidth);
     place (helpBtn, 52);
     place (recBtn, 128);
     const int mw = 118 + 124 + 2 * 66 + 22 + 76 + 54 + 7 * 6;
