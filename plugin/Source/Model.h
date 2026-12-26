@@ -179,6 +179,8 @@ public:
     /** Where a dragged box's y lands: the Red box on its space's pitch grid (heightPx: the half's box range). */
     float snapBoxY (int space, int box, float y, float heightPx) const;
     void setSpaceSample (int space, int sampleId);
+    bool hasSound (int space) const { return spaceSample (space) != nullptr || pending[(size_t) space].has_value(); }
+    void copySpace (int from, int to, bool all);             // the sound and its region; all: also the boxes and the grid (decision 37)
     std::pair<float, float> region (int space) const;
     void setRegion (int space, float start, float end);      // in a gesture opened by the caller, or plain
 

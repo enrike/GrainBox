@@ -141,7 +141,8 @@ closed and when rendering offline. Two `GrainSpace`s, summed into the master.
 
 **Mouse**: click a box = select it (and its space becomes active); Shift-click adds / removes; drag = move the
 selection; drag on empty space = box selection (over both halves); click on empty space = deselect and make that
-half active; right-click on a half = that space On / Off; drop audio files on a half = load them into the library,
+half active; double-click on the background = that space On / Off; right-click on a half = its menu, right-drag to the
+other half = copy the sound (Shift: all) (decision 37); drop audio files on a half = load them into the library,
 the first one becomes that space's sound.
 
 **Keys** (18): Space, Esc, H / ?, G, R, arrows (0.01, Shift 0.05), Ctrl/Cmd+A, Tab, 1…9 / 0.

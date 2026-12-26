@@ -67,5 +67,6 @@
 - No BOX card: the field's tooltip and drag label show a box's values (decision 12).
 - No trigger flash / ring: the grain marks on the waveform are the feedback (guide §12 adaptation).
 - Play / Stop button in the top bar and Space as in Slicer / StockSynth (GrainBox starts stopped); Esc never stops the sound (guide §3).
-  Right-click on a half switches that space On / Off; Tab switches the active space; 1…9 / 0 select a box.
+  Right-click on a half opens its menu, right-drag copies it to the other half, double-click on its background = On / Off
+  (decision 37); Tab switches the active space; 1…9 / 0 select a box.
 - `new session` keeps the sample library (as SpinDrum, StockSynth and Lauki): the boxes go back to the default layout.

@@ -212,7 +212,7 @@ void TopBar::paint (Graphics& g)
     {
         g.setColour (muted);
         g.setFont (sans (11.0f));
-        g.drawText (u8 ("Space Play \xc2\xb7 Drag Move boxes \xc2\xb7 Right click On/Off \xc2\xb7 Tab A/B \xc2\xb7 1\xe2\x80\xa6" "0 Box \xc2\xb7 H Help"),
+        g.drawText (u8 ("Space Play \xc2\xb7 Drag Move boxes \xc2\xb7 Right click Menu \xc2\xb7 Tab A/B \xc2\xb7 1\xe2\x80\xa6" "0 Box \xc2\xb7 H Help"),
                     hintsArea, Justification::centredLeft, true);
     }
 }

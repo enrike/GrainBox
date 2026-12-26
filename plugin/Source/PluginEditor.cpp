@@ -10,6 +10,7 @@ GrainBoxEditor::GrainBoxEditor (GrainBoxProcessor& p)
     : AudioProcessorEditor (p), proc (p), topBar (p), field (p.model),
       inspector (p.model, p.apvts)
 {
+    lnf.setColour (PopupMenu::headerTextColourId, ixi::ui::muted);   // the title of the right-click menu (JUCE's is white)
     setLookAndFeel (&lnf);
     addAndMakeVisible (topBar);
     addAndMakeVisible (field);
@@ -27,6 +28,7 @@ GrainBoxEditor::GrainBoxEditor (GrainBoxProcessor& p)
     auto& c = inspector.content;
     c.onToggleGuides = [this] { toggleGuides(); };
     c.onLoadSamples = [this] { chooseSamples(); };
+    field.onImportSound = [this] (int space) { chooseSamples (space); };
     c.onSaveSession = [this] { saveSession(); };
     c.onImportSession = [this] { importSession(); };
     c.onLoadImage = [this] { chooseImage(); };
@@ -320,17 +322,17 @@ void GrainBoxEditor::openFiles (const Array<File>& files, int targetSpace)
     if (! audio.isEmpty()) model.importAudioFiles (audio, targetSpace);
 }
 
-void GrainBoxEditor::chooseSamples()
+void GrainBoxEditor::chooseSamples (int space)
 {
-    chooser = std::make_unique<FileChooser> ("Load Sample(s)", File::getSpecialLocation (File::userMusicDirectory),
+    chooser = std::make_unique<FileChooser> (space < 0 ? String ("Load Sample(s)") : "Sound for space " + String (grainbox::kSpaceNames[space]), File::getSpecialLocation (File::userMusicDirectory),
                                              // both cases: zenity / kdialog (Linux) match the patterns case-sensitively
                                              "*.wav;*.mp3;*.ogg;*.flac;*.aiff;*.aif;*.m4a;*.aac;"
                                              "*.WAV;*.MP3;*.OGG;*.FLAC;*.AIFF;*.AIF;*.M4A;*.AAC");
     SafePointer<GrainBoxEditor> safe (this);
     chooser->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles | FileBrowserComponent::canSelectMultipleItems,
-                          [safe] (const FileChooser& fc)
+                          [safe, space] (const FileChooser& fc)
                           {
-                              if (safe != nullptr && ! fc.getResults().isEmpty()) safe->proc.model.importAudioFiles (fc.getResults());
+                              if (safe != nullptr && ! fc.getResults().isEmpty()) safe->proc.model.importAudioFiles (fc.getResults(), space);
                           });
 }
 

@@ -40,7 +40,7 @@ the choice made here is marked *(chosen in the session)*, so the owner can chang
   box; the full legend in Help. No typed values *(chosen in the session)*. The v0.1.0 **BOX card** (selected box
   and a colour legend) was **removed** after the owner tried v0.1.0: it added nothing to what the field shows.
 - **(13) Play / Stop**: button in the top bar and Space, as Slicer / StockSynth; **starts stopped**. Each space has
-  its own **On / Off** (in its card; right-click on a half switches it too, the guide's right-click = mute).
+  its own **On / Off** (in its card; a double-click on a half switches it too; it was the right-click until decision 37).
 - **(14) Recording**: the guide's **Rec WAV** (top bar) replaces `record`; the guide's **SAMPLING card (R)** is in
   v0.1.0.
 - **(15) Plugin type**: **instrument** (as SpinDrum / StockSynth); optional audio input only for sampling; MIDI input
@@ -189,6 +189,13 @@ the choice made here is marked *(chosen in the session)*, so the owner can chang
   nothing. A held Esc does only the first, also after closing a menu. Stopping is Play / Stop and Space.
 - **(36) Panel and Full Screen are icons without text** (guide §3; owner, 26 Dec 2026), `setPanelButton` and
   `setFullScreenButton` of `IxiUiKit.h`, 32 px each. Full Screen still hides where the bar has no room, in narrower windows than before.
+- **(37) The right button opens the menu of the half** (guide §3; owner, 26 Dec 2026; it switched the space On / Off).
+  "Space A": turn off / turn on, import sound…, sound ▸, copy sound to space B, copy all to space B, stop / play. No reverse:
+  GrainBox has none (a rate below 0 plays backwards). Dragged to the other half it copies the sound, with Shift all.
+  - `copy sound`: the sample and its region. `copy all`: also the ten boxes and the pitch grid, because here the boxes
+    are the settings of the space, not its place *(to be confirmed by the owner)*. The other space keeps its On / Off,
+    its background colour and its image. Without a sound, `copy all` leaves the other space's sound as it is.
+  - Double-click = On / Off only when both clicks are on the background: on a box it would silence a space by mistake.
 - **Errors in red, 5 s** (guide's `Toast.h`): every message says whether it is an error (`Model::notifyToast (text, isError)`,
   `SessionStore::messageIsError`). Files not loaded are listed with the reason.
 - **Sliders pixel by pixel** (guide §3): SAMPLING Gain and Start at and the image's Amount have no step; the numbers next
@@ -210,7 +217,7 @@ the choice made here is marked *(chosen in the session)*, so the owner can chang
 | Toasts | used |
 | ConfirmButton "Sure?" | used (delete, delete all, new session, reset to default) |
 | Help overlay | used (also holds the colour legend, decision 12) |
-| Keyboard | used (decision 18); Del does nothing (fixed boxes); right-click = space On / Off |
+| Keyboard | used (decision 18); Del does nothing (fixed boxes); right-click = menu of the space (decision 37) |
 | Trigger feedback (flash + ring) | **adapted**: grains are not items started by the user; the grain marks on the waveform are the feedback (decision 11) |
 | Selection mark | used, as guide §3 |
 | Sample library row, chooser filters in both cases | used |

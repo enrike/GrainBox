@@ -115,7 +115,7 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     spaceSeg.setTooltip ("The active space: A (left half) or B (right half). The card and the keys 1...0 act on it (Tab)");
     spaceSeg.onChange = [this] (int i) { if (! updating) model.setActiveSpace (i); };
     add ({ &spaceLbl, &spaceSeg });
-    initRow (onRow, "On", "An off space plays no grains (its sound fades out). Right-click its half on the field: on / off");
+    initRow (onRow, "On", "An off space plays no grains (its sound fades out). Also in the right-click menu of its half; or double-click its background");
     onRow.seg.onChange = [this] (bool on)
     {
         if (updating) return;
@@ -126,7 +126,7 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     sampleLbl.setText ("Sample");
     sampleBox.setTextWhenNoChoicesAvailable (u8 (IXI_EMDASH " Choose or import audio " IXI_EMDASH));
     sampleBox.setTextWhenNothingSelected (u8 (IXI_EMDASH " Choose or import audio " IXI_EMDASH));
-    sampleBox.setTooltip ("The sound of the active space");
+    sampleBox.setTooltip ("The sound of the active space. Also in the right-click menu of its half");
     sampleBox.onChange = [this]
     {
         if (updating) return;

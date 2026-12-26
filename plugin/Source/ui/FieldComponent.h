@@ -20,6 +20,15 @@ public:
     ~FieldComponent() override;
 
     static constexpr float BOX_PX = 14.0f;
+    static constexpr float COPY_DRAG_PX = 4.0f;             // right button: less is a click (the menu)
+
+    std::function<void (int space)> onImportSound;
+
+    // the right-click menu of a half (guide §3, decision 37; also used by the tests)
+    enum MenuItem { mOnOff = 1, mImport, mCopySound, mCopyAll, mPlay, mSound = 100 };
+    juce::PopupMenu spaceMenu (int space) const;
+    void spaceMenuChosen (int space, int item);
+    juce::String copyLabel() const;                         // "copy sound" / "copy all"; empty = nothing would be copied
 
     // geometry (also used by the tests)
     juce::Rectangle<float> halfBounds (int space) const;
@@ -37,6 +46,7 @@ public:
     void mouseDown (const juce::MouseEvent&) override;
     void mouseDrag (const juce::MouseEvent&) override;
     void mouseUp (const juce::MouseEvent&) override;
+    void mouseDoubleClick (const juce::MouseEvent&) override;
     void mouseMove (const juce::MouseEvent&) override;
     void mouseExit (const juce::MouseEvent&) override { hoverKey = -1; }
     juce::String getTooltip() override;
@@ -59,7 +69,11 @@ private:
     void paintConnections (juce::Graphics&, int space);
     void paintBox (juce::Graphics&, int key);
     void paintDragLabel (juce::Graphics&);
+    void paintLabel (juce::Graphics&, const juce::String&, juce::Point<float> at) const;
     void endDrag();
+    void toggleSpace (int space);
+    void paintCopy (juce::Graphics&);
+    void updateCopy (juce::Point<float> pos, bool shift);
     void paintGrid (juce::Graphics&, int space);
     void paintCents (juce::Graphics&, int space, bool darkBackground);
     juce::Colour ink (int space) const;     // text and lines: dark on light backgrounds, white on dark ones
@@ -73,12 +87,17 @@ private:
     struct Mark { int space; float pos, dur, amp; double t0; };
     std::vector<Mark> marks;
 
-    enum class Drag { None, Boxes, Frame } drag = Drag::None;
+    enum class Drag { None, Boxes, Frame, Copy } drag = Drag::None;
     int grabbedKey = -1, hoverKey = -1;
     juce::Point<float> dragStart;
     std::vector<std::pair<int, juce::Point<float>>> dragFrom;   // key -> normalised position at mouse down
     juce::Rectangle<float> frame;
     bool frameAdds = false, moved = false, clickedInGroup = false;
+    // the right button: from a half, pressed at dragStart (moved: it is a drag, not a click)
+    int copyFrom = 0;
+    bool copyAll = false;
+    juce::Point<float> copyPos;
+    bool lastDownEmpty = false, prevDownEmpty = false;      // a double-click counts only if both clicks were on the background
     std::set<int> frameBase, selectedBefore;                // selectedBefore: at mouse down
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (FieldComponent)

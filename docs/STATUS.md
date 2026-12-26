@@ -61,7 +61,7 @@ Native (JUCE) port of grainBox (ixi software, 2004, SuperCollider 3).
 - **Background image** (guide §3, decision 31): one per space (Image A / B, Amount, Fit in SETTINGS; dropped on a
   half), a copy in the sessions, each image once in the plugin state; help; tests.
 
-- **Guide: 948ad00** (the guide commit GrainBox is up to date with, guide §1 "Stay in sync").
+- **Guide: 93ff5d6** (the guide commit GrainBox is up to date with, guide §1 "Stay in sync").
 
 ## Where it stands (2026-12-26) and the next step
 
@@ -80,6 +80,8 @@ Native (JUCE) port of grainBox (ixi software, 2004, SuperCollider 3).
 - On `esc-never-stops` (from `main`, not merged): Esc never stops the sound (decision 35, SYNC.md row 21), the panel and
   full screen buttons are icons (decision 36, row 22), and the guide's new
   `RegionEditor.h` (row 20; its "nothing selected" text does not apply: there is always an active space). To be tried by the owner.
+- On `item-menu` (from `esc-never-stops`, not merged): the right button opens the menu of the half or copies it to the other one,
+  double-click = On / Off (decision 37, rows 24 and 25). Play / Stop in the top bar (row 23) was already there. To be tried by the owner.
 - `reset to default`: the owner thinks it makes little sense now that `new session` does all it does (it only keeps the boxes);
   it is a question for every app (SYNC.md, to think about), nothing decided.
 - Not run since v0.1.0: the full build (macOS, Windows, plugins, pluginval). Before a release.

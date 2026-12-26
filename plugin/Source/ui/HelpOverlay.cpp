@@ -16,7 +16,9 @@ GET STARTED
 
 THE TWO SPACES
 - A and B play together, each with its own sound, region, boxes and reverb. Click a half (or press Tab) to make it the active space: the SPACE card and the keys 1...0 act on it, and its letter is blue.
-- Right-click a half (or the On / Off switch in the SPACE card) switches that space on or off; an off space fades out and shows a grey veil.
+- Double-click the background of a half (or use On / Off in the SPACE card) to switch that space on or off; an off space fades out and shows a grey veil.
+- Right-click a half: its menu (it opens when you let go). turn off / turn on; import sound and sound, for that space; copy sound to the other space (the sound and its region); copy all (also the boxes and the pitch grid; the other space keeps its On / Off, its background and its image); stop / play, as the button.
+- Drag with the right button from one half to the other: copies the sound; with Shift, all. The label next to the pointer says which. Esc, or letting go in the same half, copies nothing.
 
 THE BOXES (key, colour: X | Y)
 1  Orange: grain duration (0.01 to 1.5 s) | grains per second (1 to 60)
@@ -70,7 +72,9 @@ Tab ................... Switch the active space (A / B)
 1 ... 9, 0 ............ Select a box of the active space
 Arrows (+Shift) ....... Move the selected boxes (a Red box on a grid: to the next line)
 Ctrl / Cmd + A ........ Select the boxes of the active space
-Right click ........... Space on / off
+Right click ........... Menu of the space
+Right drag (+Shift) ... Copy the sound (all) to the other space
+Double click .......... Space on / off (on the background)
 G ..................... Show / hide guides
 V / F11 ............... Full screen (only the field) on / off
 R ..................... Sampling on / off

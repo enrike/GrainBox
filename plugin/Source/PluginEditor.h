@@ -52,7 +52,7 @@ private:
     void toast (const juce::String& s, bool isError) override { toastView.show (s, isError); toastView.toFront (false); }
     void toggleInspector();
     void toggleGuides();
-    void chooseSamples();
+    void chooseSamples (int space = -1);   // -1: the active one when they are loaded
     void chooseImage();
     void saveSession();
     void importSession();
