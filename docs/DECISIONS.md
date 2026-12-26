@@ -193,7 +193,7 @@ the choice made here is marked *(chosen in the session)*, so the owner can chang
   "Space A": turn off / turn on, import sound…, sound ▸, copy sound to space B, copy all to space B, stop / play. No reverse:
   GrainBox has none (a rate below 0 plays backwards). Dragged to the other half it copies the sound, with Shift all.
   - `copy sound`: the sample and its region. `copy all`: also the ten boxes and the pitch grid, because here the boxes
-    are the settings of the space, not its place *(to be confirmed by the owner)*. The other space keeps its On / Off,
+    are the settings of the space, not its place (OK'd by the owner). The other space keeps its On / Off,
     its background colour and its image. Without a sound, `copy all` leaves the other space's sound as it is.
   - Double-click = On / Off only when both clicks are on the background: on a box it would silence a space by mistake.
 - **Errors in red, 5 s** (guide's `Toast.h`): every message says whether it is an error (`Model::notifyToast (text, isError)`,
