@@ -63,11 +63,11 @@ Native (JUCE) port of grainBox (ixi software, 2004, SuperCollider 3).
 
 - **Guide: 3cbcb46** (the guide commit GrainBox is up to date with, guide §1 "Stay in sync").
 
-## Where it stands (2026-12-25) and the next step
+## Where it stands (2026-12-26) and the next step
 
-- `next` (fadd681, not in `main` yet) holds, since v0.1.0: robustness fixes, decision 27, SAMPLING Gain, full screen, folding
+- `main` (fcaa06f, PR #3, merged after the owner tried the Linux build) has, since v0.1.0: robustness fixes, decision 27, SAMPLING Gain, full screen, folding
   cards, background image per space, the common line in `CLAUDE.md`.
-- **`session-presets`** (from `next`) brings GrainBox in line with the guide; merging it brings `next` too:
+- and the branch `session-presets`, GrainBox in line with the guide:
   - the background image linked, not copied, in sessions and in the plugin state; what was saved before still opens
     (decision 31); `new session` removes it and puts every setting back to default, as the other apps;
   - `SessionStore.h`, `SessionRow.h`, `BackImage.h`, `PitchGrid.h`, `Toast.h`, `IxiUiKit.h` and `tsan-build.sh` identical to the templates;
@@ -77,7 +77,10 @@ Native (JUCE) port of grainBox (ixi software, 2004, SuperCollider 3).
 - Checked here: engine (44.1 / 48 / 96 kHz), plugin and host tests, ASan + UBSan, TSan, the g++-11 build.
 - **For the next release's notes**: automation of **Scale** recorded in a DAW may pick another scale (16 choices now, 9 before).
 - Not done: the folding title lines are still GrainBox's own, not the template's `FoldHead` (they look and work the same).
-- Next: the owner listens to the presets and tries the build; merge only when they say "mergea".
+- New in the guide since then: `RegionEditor.h` (b87be5b, "Select a pad" when none is selected; SYNC.md row 20): copy it here.
+- `reset to default`: the owner thinks it makes little sense now that `new session` does all it does (it only keeps the boxes);
+  it is a question for every app (SYNC.md, to think about), nothing decided.
+- Not run since v0.1.0: the full build (macOS, Windows, plugins, pluginval). Before a release.
 
 ## Open
 
