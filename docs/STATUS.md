@@ -80,7 +80,7 @@ Native (JUCE) port of grainBox (ixi software, 2004, SuperCollider 3).
 - In `main` (PR #4, d2ae5cd; tried by the owner, 26 Dec 2026): Esc never stops the sound (decision 35, SYNC.md row 21), the panel
   and full screen buttons are icons (decision 36, row 22), the right button opens the menu of the half or copies it to the other
   one, double-click = On / Off (decision 37, rows 24 and 25), and the guide's new `RegionEditor.h` (row 20). Row 23 was already there.
-- On `guide-29-dec` (from `next`, not merged), SYNC.md rows 26 to 37: a sound inside the app (`amiu`, decision 42), the pending plugin state, the wheel over a slider, SAMPLING's race and
+- In `main` (PR #5, c02f44c; the owner said to merge it after the Linux build, 29 Dec 2026), SYNC.md rows 26 to 37: a sound inside the app (`amiu`, decision 42), the pending plugin state, the wheel over a slider, SAMPLING's race and
   held `R`, the limiter (decision 38), a recording and the sample rate (40), the system's sound card on Linux, `concurrency` in the CI, the AU
   signed, the macOS note in the Release, `SessionStore.h`; also NaN (39) and the top bar in narrow windows (41). Row 34 (Pitch Range) does not
   apply.
