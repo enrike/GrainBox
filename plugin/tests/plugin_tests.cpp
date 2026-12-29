@@ -6,6 +6,7 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 #include <BinaryData.h>
+#include <thread>
 
 using namespace juce;
 using namespace grainbox;
@@ -62,7 +63,8 @@ struct Runner : private Timer
         void toast (const String& t, bool isError) override { last = t; lastIsError = isError; }
     } toasts;
     std::unique_ptr<GrainBoxProcessor> imgProc, imgProc2;
-    File png, bad;
+    File png, bad, rateFile;
+    int libraryBefore = 0;
     var imageJson;
 
     float render (int blocks, GrainBoxProcessor& p)
@@ -216,7 +218,7 @@ struct Runner : private Timer
                 auto* p = m.parameter (paramId (0, Dur));
                 check (p != nullptr && p->getName (64) == "A Grain duration" && p->getCurrentValueAsText() == "0.111 s",
                        "host parameter \"A Grain duration\" shows 0.111 s (" + (p != nullptr ? p->getCurrentValueAsText() : String()) + ")");
-                check (proc->getParameters().size() == 2 * (kNumParams + 5) + 2, "parameters: 2 x (17 + region + On + grid + scale) + play + volume ("
+                check (proc->getParameters().size() == 2 * (kNumParams + 5) + 3, "parameters: 2 x (17 + region + On + grid + scale) + play + volume + limiter ("
                        + String (proc->getParameters().size()) + ")");
                 m.setPlaying (true);
                 const float rms = render (60, *proc);
@@ -325,13 +327,29 @@ struct Runner : private Timer
                     editor->keyPressed (KeyPress ('v', {}, 'v'));
                     editor->keyStateChanged (false);
                     check (! editor->isFullScreen() && ! editor->exitButtonShown(), "V again: back");
-                    editor->setSize (900, 600);
-                    check (! bar.fullScreenButtonShown(), "the Full Screen button hides when the bar has no room");
-                    snapshot ("bar_900@2x.png", 2.0f);
-                    int first = 900;
-                    while (first < 1280 && ! bar.fullScreenButtonShown()) editor->setSize (++first, 600);
-                    snapshot ("bar_first@2x.png", 2.0f);
-                    check (first < 1145, "and shows from " + String (first) + " px");
+                    // narrow windows: the numbers go, the buttons stay, and nothing is over anything else (guide §3)
+                    String over;
+                    int seen = 0;
+                    for (int w = 1280; w >= 830; w -= 5)
+                    {
+                        bar.setSize (w, bar.getHeight());
+                        int shown = 0;
+                        for (auto* c : bar.getChildren()) if (c->isVisible()) ++shown;
+                        if (shown != seen) { seen = shown; over << (over.isEmpty() ? "" : ", ") << w << " px: " << shown; }
+                        for (int i = 0; i < bar.getNumChildComponents(); ++i)
+                            for (int j = 0; j < i; ++j)
+                            {
+                                auto *a = bar.getChildComponent (i), *b = bar.getChildComponent (j);
+                                if (a->isVisible() && b->isVisible() && a->getBounds().intersects (b->getBounds())) over << " OVER at " << w;
+                            }
+                        for (auto* c : bar.getChildren()) if (c->isVisible() && (c->getX() < 130 || c->getRight() > w)) over << " OUT at " << w;
+                        if (! bar.fullScreenButtonShown()) over << " NO FULL SCREEN at " << w;
+                    }
+                    check (! over.contains ("OVER") && ! over.contains ("OUT") && ! over.contains ("NO"), "the top bar down to 830 px (parts shown from " + over + ")");
+                    editor->setSize (1000, 600);
+                    snapshot ("bar_1000@2x.png", 2.0f);
+                    editor->setSize (860, 600);
+                    snapshot ("bar_860@2x.png", 2.0f);
                     editor->setSize (1280, 820);
                     // icons without text, with a tooltip and a title
                     ixi::ui::StyledButton* panelButton = nullptr;
@@ -481,6 +499,8 @@ struct Runner : private Timer
                     field.spaceMenuChosen (1, FieldComponent::mOnOff);
                     check (! m.isSpaceOn (1) && texts (field.spaceMenu (1)).contains ("|turn on|"), "turn off, and then it says turn on");
                     field.spaceMenuChosen (1, FieldComponent::mPlay);
+                    check (m.isPlaying(), "a menu that said play does not stop what the host started meanwhile");
+                    field.spaceMenuChosen (1, FieldComponent::mStop);
                     check (! m.isPlaying() && texts (field.spaceMenu (1)).endsWith ("|play"), "stop, and then it says play");
                     field.spaceMenuChosen (1, FieldComponent::mPlay);
                     check (m.isPlaying(), "play");
@@ -839,6 +859,7 @@ struct Runner : private Timer
                     m.setRecSource (RecSource::Output);
                     editor->keyPressed (KeyPress ('r', {}, 'r'));
                     check (m.isRecorderActive() && ! ic.isCardOpen (Model::FoldSampling), "R samples with SAMPLING closed, and does not open it");
+                    editor->keyStateChanged (false);
                     editor->keyPressed (KeyPress ('r', {}, 'r'));
                     click (ic.foldLine (Model::FoldSettings).getCentre());
                     check (ic.isCardOpen (Model::FoldSettings), "SETTINGS open again");
@@ -1201,7 +1222,8 @@ struct Runner : private Timer
                 pm.store.remove (1);
                 MemoryBlock st;
                 imgProc->getStateInformation (st);
-                GrainBoxProcessor again;
+                auto againPtr = std::make_unique<GrainBoxProcessor>();
+                auto& again = *againPtr;
                 again.setStateInformation (st.getData(), (int) st.getSize());
                 check (again.model.store.displayNames() == StringArray { "1 Calm", "3 Melody", "4 Extreme" }, "a removed preset stays removed");
                 pm.store.addPreset ("2 Rhythm.json", files[1].first, files[1].second);   // back, as after importing it
@@ -1223,7 +1245,7 @@ struct Runner : private Timer
                 auto& pm = imgProc->model;
                 if (! waitFor (pm.library.size() == 3 && ! pm.isLoading() && ! pm.isLoadingImage(), "sounds and image for the presets")) return;
                 pm.setImageAmount (0, 0.6f);
-                bool sounds = true, image = true, play = true, silent = false;
+                bool sounds = true, image = true, play = true, silent = false, limited = true;
                 String peaks;
                 float worst = 0;
                 for (int k = 0; k < 4; ++k)
@@ -1236,6 +1258,8 @@ struct Runner : private Timer
                     sounds = sounds && pm.library.size() == 3 && pm.spaceSampleId[0] == pm.library[1]->id && pm.spaceSampleId[1] == pm.library[0]->id;
                     image = image && pm.images[0].valid() && near (pm.images[0].amount, 0.6f);
                     pm.setPlaying (true);
+                    limited = limited && pm.isLimiterOn();
+                    pm.setParam ("limiter", 0.0f);   // or this test would always pass
                     peaks << presetNames()[k] << ":";
                     for (int src = 0; src < 2; ++src)   // the test sounds, then a saw at full scale in both spaces
                     {
@@ -1265,7 +1289,8 @@ struct Runner : private Timer
                 check (sounds, "a preset keeps the library and the sound of each space");
                 check (image, "a preset leaves the user's image as it is");
                 check (play, "a preset neither starts nor stops the sound; its toast names it");
-                check (worst < 1.0f && ! silent, "each preset stays under 0 dBFS (test sounds, full-scale saw): " + peaks.trim());
+                check (limited, "a preset opens with the limiter on");
+                check (worst < 1.0f && ! silent, "each preset stays under 0 dBFS with the limiter off (test sounds, full-scale saw): " + peaks.trim());
                 if (shots != File())
                 {
                     std::unique_ptr<GrainBoxEditor> ed (static_cast<GrainBoxEditor*> (imgProc->createEditor()));
@@ -1341,7 +1366,276 @@ struct Runner : private Timer
                 snapshot ("editor_pelog@2x.png", 2.0f);
                 m.resetToDefault();
                 m.clearSelection();
+                step = 40; return;
+            }
+            case 40:
+            {
+                // ---- the wheel over a slider or a menu changes nothing (guide §3)
+                int wheels = 0;
+                String moved;
+                std::function<void (Component&)> scroll = [&] (Component& c)
+                {
+                    auto* sl = dynamic_cast<Slider*> (&c);
+                    auto* cb = dynamic_cast<ComboBox*> (&c);
+                    if (sl != nullptr || cb != nullptr)
+                    {
+                        const double v = sl != nullptr ? sl->getValue() : cb->getSelectedItemIndex();
+                        MouseWheelDetails w { 0.0f, 1.0f, false, false, false };
+                        for (float dy : { 1.0f, -1.0f }) { w.deltaY = dy; c.mouseWheelMove (mouseAt (c, c.getLocalBounds().getCentre().toFloat()), w); if (! exactlyEqual (v, sl != nullptr ? sl->getValue() : (double) cb->getSelectedItemIndex())) moved << c.getTitle() << "?"; }
+                        ++wheels;
+                    }
+                    for (auto* child : c.getChildren()) scroll (*child);
+                };
+                insp.gridBox.setSelectedItemIndex (1, sendNotificationSync);
+                m.setParam ("masterVolume", -10.0f);
+                scroll (*editor);
+                check (wheels >= 8 && moved.isEmpty(), "the wheel over the " + String (wheels) + " sliders and menus changes nothing " + moved);
+                m.newSession();
+                m.deleteAllSamples();
+                m.importAudioFiles ({ loudSaw() });
                 ++step; return;
+            }
+            case 41:
+            {
+                if (! waitFor (m.library.size() == 1 && ! m.isLoading(), "the limiter's sample")) return;
+                // ---- the limiter at the output (guide §6)
+                auto loud = [&]
+                {
+                    m.setParam ("masterVolume", 6.0f);
+                    for (int s = 0; s < NUM_SPACES; ++s)
+                    {
+                        m.setParam (paramId (s, Amp), 0.9f);
+                        m.setParam (paramId (s, Dur), 1.0f);
+                        m.setParam (paramId (s, TrigRate), 20.0f);
+                    }
+                };
+                loud();
+                m.setPlaying (true);
+                auto peakOf = [&] (int blocks = 200) { float pk = 0; for (int k = 0; k < blocks; ++k) { render (1, *proc); pk = std::max (pk, buf.getMagnitude (0, 512)); } return pk; };
+                const int late = ixi::Limiter::latency (48000);
+                check (m.isLimiterOn() && proc->getLatencySamples() == late, "the limiter is on by default, 3 ms late (" + String (late) + ")");
+                insp.setCardOpen (Model::FoldSettings, true);
+                insp.limiterToggle().onChange (false);
+                check (! m.isLimiterOn(), "its switch in SETTINGS turns it off");
+                peakOf (300);
+                const float off = peakOf (400);
+                check (off > 1.5f && proc->getLatencySamples() == late, "off: the output goes over 0 dBFS (" + String (off, 2) + ")");
+                check (! (bool) m.toSessionJson()["limiter"], "the session says off");
+                MemoryBlock offState;
+                proc->getStateInformation (offState);
+                m.setParam ("limiter", 1.0f);
+                peakOf();
+                float l = 0, r = 0;
+                m.takePeaks (l, r);
+                File out;
+                String err;
+                check (proc->startRecording (out, err), "Rec WAV on " + err);
+                const float on = peakOf (100);
+                proc->stopRecording();
+                m.takePeaks (l, r);
+                check (on <= 1.0001f && on > 0.5f, "on: the output stays at 0 dBFS (" + String (on, 4) + ")");
+                check (std::abs (std::max (l, r) - on) < 1e-6f, "the meters show what comes out");
+                {
+                    std::unique_ptr<AudioFormatReader> rd (WavAudioFormat().createReaderFor (out.createInputStream().release(), true));
+                    AudioBuffer<float> w (2, 100 * 512);
+                    const bool read = rd != nullptr && rd->read (&w, 0, w.getNumSamples(), 0, true, true);
+                    check (read && std::abs (w.getMagnitude (0, w.getNumSamples()) - on) < 1e-3f, "Rec WAV records after the limiter");
+                }
+                insp.tick();
+                const String said = insp.limiterBadge.isVisible() ? insp.limiterBadge.getText() : String();
+                check (said.isNotEmpty() && std::abs (said.getFloatValue() + Decibels::gainToDecibels (off)) < 3.0f,
+                       "the panel says how much the limiter takes off: " + said + " (" + String (-Decibels::gainToDecibels (off), 1) + " dB)");
+                check (insp.limiterBadge.getRight() < insp.limiterToggle().getX(), "and it does not touch the switch");
+                snapshot ("limiter@2x.png", 2.0f);
+                m.setParam ("limiter", 0.0f);
+                peakOf (400);                             // it gives the volume back
+                insp.tick();
+                Thread::sleep (1050);
+                peakOf (4);
+                insp.tick();
+                check (! insp.limiterBadge.isVisible(), "limiter off: nothing next to its name");
+                m.setParam ("limiter", 1.0f);
+                proc->setStateInformation (offState.getData(), (int) offState.getSize());
+                check (! m.isLimiterOn(), "off comes back with the plugin state");
+                restoreOldState (*proc, "state_v010.xml");
+                check (m.isLimiterOn(), "a state from before the limiter: on");
+                m.setParam ("limiter", 0.0f);
+                auto oldSession = JSON::parse (JSON::toString (m.toSessionJson()));
+                oldSession.getDynamicObject()->removeProperty ("limiter");
+                m.applySessionJson (oldSession, {});
+                check (m.isLimiterOn(), "a session from before the limiter: on");
+                ++step; return;
+            }
+            case 42:
+            {
+                if (! waitFor (! m.isLoading(), "the old state's samples")) return;
+                // ---- SAMPLING stopped just when the sound starts it: it stays stopped (guide §6)
+                {
+                    SampleRecorder rec;
+                    rec.prepare (48000, 256);
+                    rec.source = (int) RecSource::Output;
+                    rec.thresholdDb = -20.0f;
+                    std::atomic<bool> done { false };
+                    std::atomic<int> blocks { 0 };
+                    std::thread audio ([&]
+                    {
+                        std::vector<float> x (256, 0.5f);
+                        while (! done) { rec.process (x.data(), x.data(), 256); ++blocks; }
+                    });
+                    int stuck = 0;
+                    Random rnd (1);
+                    const File f = dir.getChildFile ("race.wav");
+                    for (int i = 0; i < 1500; ++i)
+                    {
+                        String e;
+                        rec.start (f, e);
+                        for (int k = rnd.nextInt (400); --k >= 0;) std::atomic_signal_fence (std::memory_order_seq_cst);
+                        rec.stop();
+                        const int b0 = blocks;
+                        while (blocks < b0 + 2) Thread::yield();
+                        stuck += rec.getState() != SampleRecorder::State::Idle ? 1 : 0;
+                    }
+                    done = true;
+                    audio.join();
+                    check (stuck == 0, "SAMPLING stopped while it starts by itself: stays stopped (" + String (stuck) + " of 1500)");
+                }
+                // R held: once
+                m.setRecSource (RecSource::Output);
+                m.recorder.thresholdDb = 0.0f;
+                editor->keyStateChanged (false);
+                editor->keyPressed (KeyPress ('r', {}, 'r'));
+                editor->keyPressed (KeyPress ('r', {}, 'r'));
+                check (m.isRecorderActive(), "R held down starts sampling once");
+                editor->keyStateChanged (false);
+                editor->keyPressed (KeyPress ('r', {}, 'r'));
+                check (! m.isRecorderActive(), "R again stops it");
+                editor->keyStateChanged (false);
+                m.recorder.thresholdDb = kRecThresholdOff;
+
+                // ---- a host asks for the state while another one is being applied: it gets the new one (guide §6)
+                {
+                    struct Asker : AudioProcessorValueTreeState::Listener
+                    {
+                        GrainBoxProcessor& p;
+                        MemoryBlock got;
+                        bool asked = false;
+                        explicit Asker (GrainBoxProcessor& x) : p (x) {}
+                        void parameterChanged (const String&, float) override
+                        {
+                            if (std::exchange (asked, true)) return;
+                            std::thread host ([this] { p.getStateInformation (got); });
+                            host.join();
+                        }
+                    };
+                    m.setParam ("masterVolume", -20.0f);
+                    MemoryBlock next;
+                    proc->getStateInformation (next);
+                    m.setParam ("masterVolume", -3.0f);
+                    Asker asker (*proc);
+                    proc->apvts.addParameterListener ("masterVolume", &asker);
+                    proc->setStateInformation (next.getData(), (int) next.getSize());
+                    proc->apvts.removeParameterListener ("masterVolume", &asker);
+                    check (asker.asked && asker.got == next, "the state asked for while another is applied is the new one");
+                    MemoryBlock after;
+                    proc->getStateInformation (after);
+                    m.setParam ("masterVolume", 0.0f);
+                    MemoryBlock later;
+                    proc->getStateInformation (later);
+                    check (later != after, "and afterwards it is not kept: a change is in the next one");
+                }
+
+                // ---- the sample rate changes while recording: both files end there
+                String err;
+                check (proc->startRecording (rateFile, err), "Rec WAV on " + err);
+                m.startRecorder();
+                render (20, *proc);
+                libraryBefore = (int) m.library.size();
+                proc->prepareToPlay (48000, 512);     // prepared again at the same rate: they go on
+                render (20, *proc);
+                check (proc->isRecording() && ! m.recorder.rateChanged(), "prepared again at the same rate: the recordings go on");
+                proc->prepareToPlay (44100, 512);
+                render (20, *proc);                   // before anybody is told
+                toasts.last = {}; toasts.lastIsError = false;
+                ++step; return;
+            }
+            case 43:
+            {
+                if (! waitFor (! proc->isRecording() && (int) m.library.size() == libraryBefore + 1 && ! m.isLoading(), "the rate changed: the recordings end")) return;
+                check (! m.isRecorderActive(), "the sample rate changed: SAMPLING and Rec WAV end");
+                check (toasts.lastIsError && toasts.last.contains ("sample rate changed"), "and it is told in red (" + toasts.last + ")");
+                std::unique_ptr<AudioFormatReader> rd (WavAudioFormat().createReaderFor (rateFile.createInputStream().release(), true));
+                check (rd != nullptr && (int) rd->sampleRate == 48000 && rd->lengthInSamples == 40 * 512, "Rec WAV: only what was played at its rate");
+                rd.reset (WavAudioFormat().createReaderFor (File (m.library.back()->path).createInputStream().release(), true));
+                check (rd != nullptr && (int) rd->sampleRate == 48000 && rd->lengthInSamples == 40 * 512, "SAMPLING: the same");
+                // waiting for the threshold: nothing to save, and it ends too
+                m.recorder.thresholdDb = 0.0f;
+                m.setParam ("masterVolume", -40.0f);
+                m.startRecorder();
+                render (4, *proc);
+                toasts.last = {}; toasts.lastIsError = false;
+                proc->prepareToPlay (48000, 512);
+                ++step; return;
+            }
+            case 44:
+            {
+                if (! waitFor (! m.isRecorderActive(), "the rate changed while waiting")) return;
+                check (toasts.lastIsError && toasts.last.contains ("sample rate changed"), "also while waiting for Start at");
+                m.recorder.thresholdDb = kRecThresholdOff;
+                m.newSession();
+                m.deleteAllSamples();
+                m.importAudioFiles ({ amiu });
+                ++step; return;
+            }
+            case 45:
+            {
+                if (! waitFor (m.library.size() == 1 && ! m.isLoading(), "the sound of the NaN tests")) return;
+                // ---- three things that made NaN in another app's engine: 0 Hz, a parameter that is NaN, a sample with huge values (guide §10)
+                auto finite = [&] { for (int k = 0; k < 40; ++k) { render (1, *proc); for (int c = 0; c < 2; ++c) for (int i = 0; i < 512; ++i) if (! std::isfinite (buf.getSample (c, i))) return false; } return true; };
+                m.setPlaying (true);
+                proc->prepareToPlay (0, 512);
+                check (finite(), "0 Hz: the output is finite");
+                proc->prepareToPlay (48000, 512);
+                String wrong;
+                int tried = 0;
+                for (auto* p : proc->getParameters())
+                {
+                    const float was = p->getValue();
+                    p->setValueNotifyingHost (std::numeric_limits<float>::quiet_NaN());
+                    const bool ok = finite();
+                    p->setValueNotifyingHost (was);
+                    if (! ok || ! finite() || render (60, *proc) < 1.0e-3f) wrong << p->getName (64) << ", ";
+                    ++tried;
+                }
+                check (wrong.isEmpty(), "each of the " + String (tried) + " parameters as NaN: the output is finite, and it sounds after it " + wrong);
+                {
+                    const File f = dir.getChildFile ("huge.wav");
+                    std::unique_ptr<OutputStream> os = std::make_unique<FileOutputStream> (f);
+                    auto w = WavAudioFormat().createWriterFor (os, AudioFormatWriterOptions {}.withSampleRate (48000).withNumChannels (1).withBitsPerSample (32)
+                                                                       .withSampleFormat (AudioFormatWriterOptions::SampleFormat::floatingPoint));
+                    AudioBuffer<float> b (1, 24000);
+                    for (int i = 0; i < 24000; ++i) b.setSample (0, i, (i / 50) % 2 == 0 ? 1.0e30f : -1.0e30f);
+                    w->writeFromAudioSampleBuffer (b, 0, 24000);
+                    w.reset();
+                    m.importAudioFiles ({ f });
+                }
+                ++step; return;
+            }
+            case 46:
+            {
+                if (! waitFor (m.library.size() == 2 && ! m.isLoading(), "the loads of the NaN tests")) return;
+                bool ok = true;
+                float peak = 0;
+                auto play = [&] (int blocks) { peak = 0; for (int k = 0; k < blocks; ++k) { render (1, *proc); for (int c = 0; c < 2; ++c) for (int i = 0; i < 512; ++i) ok = ok && std::isfinite (buf.getSample (c, i)); peak = std::max (peak, buf.getMagnitude (0, 512)); } };
+                for (int s = 0; s < NUM_SPACES; ++s) m.setSpaceSample (s, m.library.back()->id);
+                play (200);
+                check (ok && peak > 0.05f && peak <= 1.0001f, "a sample with values of 1e30: the output is finite and under 0 dBFS (peak " + String (peak) + ")");
+                for (int s = 0; s < NUM_SPACES; ++s) m.setSpaceSample (s, m.library.front()->id);
+                play (4000);                          // the grains and the reverb of the huge one end
+                play (2000);
+                check (ok && peak > 0.02f && peak <= 1.0001f, "and then a normal one sounds again (peak " + String (peak) + ")");
+                m.setPlaying (false);
+                m.newSession();
+                step = 28; return;
             }
             case 28:
             {
@@ -1411,6 +1705,16 @@ struct Runner : private Timer
                 peer->handleKeyPress (KeyPress (KeyPress::escapeKey));
                 m.selectOnly (boxKey (0, 0));
                 check (arrowsMove(), "Esc in a menu gives the keyboard back to the field");
+                insp.setCardOpen (Model::FoldSampling, true);
+                m.setRecSource (RecSource::Output);
+                insp.recSourceBoxForTests().grabKeyboardFocus();
+                check (insp.recSourceBoxForTests().hasKeyboardFocus (true), "the Source menu has the keyboard");
+                editor->keyStateChanged (false);
+                peer->handleKeyPress (KeyPress ('r', {}, 'r'));
+                check (m.isRecorderActive() && editor->hasKeyboardFocus (false), "R after choosing Source: it samples, and the field has the keyboard");
+                editor->keyStateChanged (false);
+                peer->handleKeyPress (KeyPress ('r', {}, 'r'));
+                check (! m.isRecorderActive(), "and R stops it");
                 editor->removeFromDesktop();
                 finish();
                 return;

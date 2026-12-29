@@ -62,7 +62,8 @@ String formatValue (int param, float v)
 String formatDb (float db)
 {
     if (db <= MIN_DB) return String::fromUTF8 ("-\xe2\x88\x9e dB");
-    return (db > 0 ? "+" : "") + String (db, 1) + " dB";
+    const float r = std::round (db * 10.0f) / 10.0f;   // first round, then the sign: 1e-17 is not "+0.0"
+    return (r > 0 ? "+" : "") + String (exactlyEqual (r, 0.0f) ? 0.0f : r, 1) + " dB";
 }
 
 AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
@@ -103,6 +104,7 @@ AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
         NormalisableRange<float> (MIN_DB, MAX_DB, 0.1f), 0.0f,
         AudioParameterFloatAttributes().withLabel ("dB")
             .withStringFromValueFunction ([] (float v, int) { return v <= MIN_DB ? String ("-inf") : String (v, 1); })));
+    layout.add (std::make_unique<AudioParameterBool> (ParameterID { "limiter", 1 }, "Limiter", true));   // last: the order of the others stays
     return layout;
 }
 
@@ -619,7 +621,9 @@ void Model::onFilesLoaded (std::vector<std::unique_ptr<SampleItem>> items, LoadK
     if (relinked > 0) msg << DOT << relinked << " space" << (relinked == 1 ? "" : "s") << " linked";
     if (full > 0) msg << DOT << "library full, " << full << " not loaded";
     if (! problems.isEmpty()) msg << DOT << "not loaded: " << problems.joinIntoString (", ");
-    notifyToast (msg + ".", full > 0 || ! problems.isEmpty());
+    const bool cut = kind == LoadKind::Recording && std::exchange (recordingCut, false);
+    if (cut) msg = "Sampling stopped: the sample rate changed. " + msg;
+    notifyToast (msg + ".", cut || full > 0 || ! problems.isEmpty());
 }
 
 SampleItem* Model::findSample (const SampleRef& ref)
@@ -752,6 +756,16 @@ void Model::stopRecorder()
     else if (wasWaiting) notifyToast ("Nothing recorded: the signal never reached the Start at level.");
 }
 
+bool Model::stopRecorderIfRateChanged()
+{
+    if (! recorder.rateChanged()) return false;
+    const File f = recorder.stop();
+    notifyRecorder();
+    notifyToast ("Sampling stopped: the sample rate changed.", true);
+    if (f.existsAsFile()) { recordingCut = true; loadFilesAsync ({ f }, LoadKind::Recording, activeSpace); }   // it says so again when it is in the library
+    return true;
+}
+
 // ---------------------------------------------------------------- sessions
 String Model::currentSampleName() const
 {
@@ -825,6 +839,7 @@ var Model::toSessionJson() const
     root->setProperty ("guides", guidesVisible);
     root->setProperty ("grainMarks", grainMarks);
     root->setProperty ("masterVol", std::round (param ("masterVolume") * 10.0f) / 10.0f);
+    root->setProperty ("limiter", isLimiterOn());
     return var (root.release());
 }
 
@@ -983,7 +998,11 @@ bool Model::applySessionJson (const var& data, const File& sessionFile)
     const bool keepSounds = ! data.hasProperty ("samples");
     missingImages.clear();
     applyLook (data, sessionFile, keepSounds);
-    if (setParams) setParam ("masterVolume", (float) num (data["masterVol"], MIN_DB, MAX_DB, 0));
+    if (setParams)
+    {
+        setParam ("masterVolume", (float) num (data["masterVol"], MIN_DB, MAX_DB, 0));
+        setParam ("limiter", data["limiter"].isVoid() || (bool) data["limiter"] ? 1.0f : 0.0f);   // older sessions and the presets: on
+    }
 
     // sample index -> a library item, or a file to load, or missing
     Array<File> toLoad;
@@ -1140,6 +1159,7 @@ void Model::newSession()
 void Model::defaultSettings()
 {
     setParam ("masterVolume", 0.0f);
+    setParam ("limiter", 1.0f);
     for (int s = 0; s < NUM_SPACES; ++s)
     {
         setParam (onId (s), 1.0f);

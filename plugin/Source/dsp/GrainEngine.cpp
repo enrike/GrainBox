@@ -389,15 +389,6 @@ void GrainEngine::process (float* outL, float* outR, int n, const Params& p) noe
     }
 
     // status
-    float pl = 0, pr = 0;
-    for (int i = 0; i < n; ++i)
-    {
-        pl = std::max (pl, std::abs (outL[i]));
-        if (outR != nullptr) pr = std::max (pr, std::abs (outR[i]));
-    }
-    if (outR == nullptr) pr = pl;
-    if (pl > status.peakL.load (relaxed)) status.peakL.store (pl, relaxed);
-    if (pr > status.peakR.load (relaxed)) status.peakR.store (pr, relaxed);
     int retired = 0;
     for (int s = 0; s < NUM_SPACES; ++s)
     {
@@ -407,6 +398,19 @@ void GrainEngine::process (float* outL, float* outR, int n, const Params& p) noe
     }
     status.retiredRefs.store (retired, std::memory_order_release);
     status.frames.store (frameCounter, std::memory_order_release);
+}
+
+void GrainEngine::meter (const float* outL, const float* outR, int n) noexcept
+{
+    float pl = 0, pr = 0;
+    for (int i = 0; i < n; ++i)
+    {
+        pl = std::max (pl, std::abs (outL[i]));
+        if (outR != nullptr) pr = std::max (pr, std::abs (outR[i]));
+    }
+    if (outR == nullptr) pr = pl;
+    if (pl > status.peakL.load (relaxed)) status.peakL.store (pl, relaxed);
+    if (pr > status.peakR.load (relaxed)) status.peakR.store (pr, relaxed);
 }
 
 } // namespace grainbox

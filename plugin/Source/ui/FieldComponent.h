@@ -25,7 +25,7 @@ public:
     std::function<void (int space)> onImportSound;
 
     // the right-click menu of a half (guide §3, decision 37; also used by the tests)
-    enum MenuItem { mOnOff = 1, mImport, mCopySound, mCopyAll, mPlay, mSound = 100 };
+    enum MenuItem { mOnOff = 1, mImport, mCopySound, mCopyAll, mPlay, mStop, mSound = 100 };
     juce::PopupMenu spaceMenu (int space) const;
     void spaceMenuChosen (int space, int item);
     juce::String copyLabel() const;                         // "copy sound" / "copy all"; empty = nothing would be copied

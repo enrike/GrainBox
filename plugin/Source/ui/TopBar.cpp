@@ -219,29 +219,32 @@ void TopBar::paint (Graphics& g)
 
 void TopBar::resized()
 {
-    // the panel and full screen buttons are icons (guide §3); Full Screen hides when the bar has no room for it
-    constexpr int fullW = kIconButtonWidth;
-    const int need = 14 + kIconButtonWidth + 8 + 52 + 8 + 128 + 8 + (118 + 124 + 2 * 66 + 22 + 76 + 54 + 7 * 6) + 8 + 78 + 8 + 130 + logo.idealWidth();
-    const bool withFull = getWidth() >= need + fullW + 8;
-    fullBtn.setVisible (withFull);
+    // in a narrow window the buttons stay and the numbers go, one after the other: L/R peaks, the value of Vol, the engine badge (guide §3)
+    const int fixed = 14 + 2 * (kIconButtonWidth + 8) + 52 + 8 + 128 + 8 + (124 + 22 + 76 + 4 * 6) + 8 + 78 + 8 + 130 + logo.idealWidth();
+    int room = getWidth() - fixed;
+    auto fits = [&room] (int w) { const bool ok = room >= w; if (ok) room -= w; else room = -1; return ok; };
+    const bool withBadge = fits (118 + 6), withValue = fits (54 + 6), withPeaks = fits (2 * (66 + 6));
+    voicesBadge.setVisible (withBadge);
+    volValue.setVisible (withValue);
+    peakL.setVisible (withPeaks);
+    peakR.setVisible (withPeaks);
     auto r = getLocalBounds().reduced (14, 0).withTrimmedBottom (1);
     auto place = [&] (Component& c, int w, int ch = 26) { c.setBounds (r.removeFromRight (w).withSizeKeepingCentre (w, ch)); r.removeFromRight (8); };
-    if (withFull) place (fullBtn, fullW);
+    place (fullBtn, kIconButtonWidth);
     place (panelBtn, kIconButtonWidth);
     place (helpBtn, 52);
     place (recBtn, 128);
-    const int mw = 118 + 124 + 2 * 66 + 22 + 76 + 54 + 7 * 6;
+    const int mw = 124 + 22 + 76 + 4 * 6 + (withBadge ? 118 + 6 : 0) + (withValue ? 54 + 6 : 0) + (withPeaks ? 2 * (66 + 6) : 0);
     masterBox = r.removeFromRight (mw).withSizeKeepingCentre (mw, 32);
     r.removeFromRight (8);
     auto m = masterBox.reduced (6, 0);
     auto put = [&] (Component& c, int w, int ch) { c.setBounds (m.removeFromLeft (w).withSizeKeepingCentre (w, ch)); m.removeFromLeft (6); };
-    put (voicesBadge, 118, 16);
+    if (withBadge) put (voicesBadge, 118, 16);
     put (vu, 124, 26);
-    put (peakL, 66, 20);
-    put (peakR, 66, 20);
+    if (withPeaks) { put (peakL, 66, 20); put (peakR, 66, 20); }
     put (volLabel, 22, 20);
     put (masterVol, 76, 20);
-    put (volValue, 54, 20);
+    if (withValue) put (volValue, 54, 20);
     place (playBtn, 78);
     auto left = getLocalBounds().withTrimmedLeft (130);
     const int logoW = logo.idealWidth();

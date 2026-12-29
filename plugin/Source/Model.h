@@ -213,6 +213,9 @@ public:
     void toggleRecorder();
     void startRecorder();
     void stopRecorder();
+    bool stopRecorderIfRateChanged();
+    bool isLimiterOn() const { return param ("limiter") >= 0.5f; }
+    std::function<float()> takeLimiterDb;          // how much the limiter has turned down since the last call, 0 or less (set by the processor; only the panel asks)
     juce::File recordingsDir;                      // empty = Music/GrainBox/recordings (tests use another)
     juce::File recordingsFolder() const;
     juce::File nextRecordingFile() const;
@@ -266,6 +269,7 @@ private:
     std::vector<int> freeSampleSlots;
     bool restoringState = false;
     int loadingJobs = 0;
+    bool recordingCut = false;                     // the recording being loaded ended because the sample rate changed
     std::array<int, NUM_SPACES> imageRequest {};   // only the last request of each space counts
     int imageJobs = 0;
     juce::StringArray missingImages;               // of the session being applied

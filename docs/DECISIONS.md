@@ -196,6 +196,13 @@ the choice made here is marked *(chosen in the session)*, so the owner can chang
     are the settings of the space, not its place (OK'd by the owner). The other space keeps its On / Off,
     its background colour and its image. Without a sound, `copy all` leaves the other space's sound as it is.
   - Double-click = On / Off only when both clicks are on the background: on a box it would silence a space by mistake.
+- **(38) A limiter at the output** (guide §6; owner, 26 Dec 2026), `ixi/source/Limiter.h`: after Vol, before the meters, Rec WAV and what
+  SAMPLING takes from the output. A host parameter ("Limiter", the last one, on by default) with its switch in SETTINGS and an amber
+  label with what it takes off. 3 ms of latency, told to the host, the same with it off. In sessions `limiter` (absent = on).
+- **(39) What is not a number does not reach the engine** (guide §10): the processor keeps the last good value of each parameter; 0 Hz counts as 44100.
+- **(40) A recording ends when the sample rate changes** (guide §6), SAMPLING and Rec WAV: what there was is saved, and a red toast says it.
+- **(41) The top bar in narrow windows** (guide §3): the buttons always stay; the L/R peaks go first, then the value of Vol, then the engine
+  badge. Before, under some 1100 px the title and the logo were covered and Full Screen was hidden.
 - **Errors in red, 5 s** (guide's `Toast.h`): every message says whether it is an error (`Model::notifyToast (text, isError)`,
   `SessionStore::messageIsError`). Files not loaded are listed with the reason.
 - **Sliders pixel by pixel** (guide §3): SAMPLING Gain and Start at and the image's Amount have no step; the numbers next

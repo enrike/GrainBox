@@ -20,7 +20,7 @@ def space(i,on=True,clip=(0,1),grid='off',scale='minpenta',**k):
         bx.append({"name":name,"x":n(x,k[x]) if x else f,"y":n(y,k[y]) if y else f})
     return {"name":"AB"[i],"on":on,"clip":{"start":float(clip[0]),"end":float(clip[1])},"boxes":bx,"backgroundColor":["#ffffff","#e2e8f0"][i],"pitchGrid":grid,"scale":scale}
 def preset(name,a,b,active="A"):
-    d={"app":"GrainBox","version":1,"savedAt":"2026-12-25T21:00:00.000Z","spaces":[space(0,**a),space(1,**b)],"activeSpace":active,"guides":True,"grainMarks":True,"masterVol":0.0}
+    d={"app":"GrainBox","version":1,"savedAt":"2026-12-25T21:00:00.000Z","spaces":[space(0,**a),space(1,**b)],"activeSpace":active,"guides":True,"grainMarks":True,"masterVol":0.0,"limiter":True}
     (OUT / f"{name}.json").write_text (json.dumps (d, indent=2) + "\n")
 preset("1 Calm",
  dict(Dur=1.2,TrigRate=2.5,Rate=0.5,Centre=.35,Pan=.6,Amp=.30,CRW=.25,CRF=.3,DRW=.2,DRF=.5,RRW=0,RRF=1,Rev=.10,CD=1.5,CDec=4,AD=1.5,ADec=3,grid='scale'),

@@ -257,6 +257,12 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     initRow (marksRow, "Grain marks", "Each grain draws a thin line on the field where it reads the sound");
     marksRow.seg.onChange = [this] (bool on) { if (! updating) { model.grainMarks = on; model.notifySettings(); } };
 
+    initRow (limiterRow, "Limiter", "On: when the output goes over 0 dB it is turned down for a moment, so it does not distort. Under 0 dB it changes nothing");
+    limiterRow.seg.onChange = [this] (bool on) { if (! updating) model.setParam ("limiter", on ? 1.0f : 0.0f); };
+    addChildComponent (limiterBadge);
+    if (model.takeLimiterDb != nullptr) model.takeLimiterDb();   // what it did before the window was open says nothing
+    limiterBadge.setTooltip ("The limiter is working: this is how much it turns the output down. Lower Vol, or the Yellow boxes, and it goes");
+
     model.addListener (this);
     rebuildSampleList();
     rebuildSessions();
@@ -272,6 +278,7 @@ void InspectorContent::openColourPicker (int space)
     auto cs = std::make_unique<ColourSelector> (ColourSelector::showColourspace | ColourSelector::showSliders);
     cs->setCurrentColour (model.background[(size_t) space], dontSendNotification);
     cs->setSize (240, 260);
+    wheelOnlyScrolls (*cs);   // its sliders were not there when the editor was made
     struct L : ChangeListener
     {
         Model& m;
@@ -353,6 +360,8 @@ void InspectorContent::syncFromModel()
     const bool on = model.isSpaceOn (s);
     spaceSeg.setSelected (s);
     spaceBadge.set ("SPACE " + String (kSpaceNames[s]) + (on ? "" : " OFF"), on ? Badge::Tone::info : Badge::Tone::neutral);
+    if (const int bw = spaceBadge.getIdealWidth(); bw != spaceBadge.getWidth() && ! cards.empty())   // "SPACE B OFF" is wider
+        spaceBadge.setBounds (spaceBadge.getRight() - bw, spaceBadge.getY(), bw, spaceBadge.getHeight());
     spaceBadge.setTooltip (s == 0 ? "The left half of the field" : "The right half of the field");
     onRow.seg.setState (on);
     {
@@ -388,10 +397,11 @@ void InspectorContent::syncFromModel()
     const auto grid = model.pitchGrid (s);
     gridBox.setSelectedId ((int) grid + 1, dontSendNotification);
     scaleBox.setSelectedId (model.scaleIndex (s) + 1, dontSendNotification);
-    scaleBox.setEnabled (grid == ixi::PitchGrid::Scale);
+    enableMenu (scaleBox, grid == ixi::PitchGrid::Scale);
     guidesBtn.setButtonText (model.guidesVisible ? "Hide Guides (G)" : "Show Guides (G)");
     guidesBtn.setStyle (model.guidesVisible ? Btn::normal() : Btn::active());
     marksRow.seg.setState (model.grainMarks);
+    limiterRow.seg.setState (model.isLimiterOn());
 }
 
 void InspectorContent::syncRegion()
@@ -410,12 +420,20 @@ void InspectorContent::regionGesture (bool begin)
         if (begin) p->beginChangeGesture(); else p->endChangeGesture();
 }
 
+void InspectorContent::enableMenu (ComboBox& box, bool on)
+{
+    // disabled with the keyboard in it (Source chosen, then R) it would take the shortcuts with it: the field has them back first
+    if (! on && box.hasKeyboardFocus (true))
+        if (auto* editor = findParentComponentOfClass<AudioProcessorEditor>()) editor->grabKeyboardFocus();
+    box.setEnabled (on);
+}
+
 void InspectorContent::syncRecorder()
 {
     const ScopedValueSetter<bool> svs (updating, true);
     const bool active = model.isRecorderActive();
     recSourceBox.setSelectedItemIndex ((int) model.recSource(), dontSendNotification);
-    recSourceBox.setEnabled (! active);
+    enableMenu (recSourceBox, ! active);
     const float gdb = model.recGainDb (model.recSource());
     recGain.setDoubleClickReturnValue (true, defaultRecGainDb ((int) model.recSource()));
     recGain.setValue (gdb, dontSendNotification);
@@ -430,6 +448,15 @@ void InspectorContent::syncRecorder()
 void InspectorContent::tick()
 {
     const double now = Time::getMillisecondCounterHiRes();
+    // the limiter: how much it takes off, the most of the last second, so that it can be read
+    const float reduction = model.takeLimiterDb != nullptr ? model.takeLimiterDb() : 0.0f;
+    if (reduction <= shownReduction || now - shownReductionAt > 1000.0)
+    {
+        shownReduction = reduction;
+        shownReductionAt = now;
+        limiterBadge.setVisible (limiterWorks() && isCardOpen (Model::FoldSettings));
+        if (limiterWorks()) limiterBadge.set (String (reduction, 1) + " dB", Badge::Tone::warn);
+    }
     float l = 0, r = 0;
     model.recorder.takePeaks (l, r);
     recMeter.update (l, r, model.recorder.sourceIsStereo (model.recSource()), model.recThresholdDb(), 1.0 / 15.0);
@@ -464,7 +491,7 @@ void InspectorContent::tick()
             recBadge.setBounds (recBadge.getRight() - bw, recBadge.getY(), bw, recBadge.getHeight());
         // On / Off, the grid and the region can change from the host (automation): keep the card in step
         const int s = model.activeSpace;
-        if (onRow.seg.getState() != model.isSpaceOn (s) || gridBox.getSelectedId() != (int) model.pitchGrid (s) + 1
+        if (onRow.seg.getState() != model.isSpaceOn (s) || limiterRow.seg.getState() != model.isLimiterOn() || gridBox.getSelectedId() != (int) model.pitchGrid (s) + 1
             || scaleBox.getSelectedId() != model.scaleIndex (s) + 1)
             syncFromModel();
         syncRegion();
@@ -628,7 +655,7 @@ void InspectorContent::resized()
     foldHead (Model::FoldSettings, settingsHead);
     y += 14;
     const bool settingsOpen = isCardOpen (Model::FoldSettings);
-    showAll ({ &bgLbl, &bgBtn[0], &bgBtn[1], &guidesBtn, &marksRow.name, &marksRow.seg, &resetBtn, &imageLbl, &imageBtn }, settingsOpen);
+    showAll ({ &bgLbl, &bgBtn[0], &bgBtn[1], &guidesBtn, &marksRow.name, &marksRow.seg, &limiterRow.name, &limiterRow.seg, &resetBtn, &imageLbl, &imageBtn }, settingsOpen);
     if (! settingsOpen)
         for (auto* c : std::initializer_list<Component*> { &imageX, &amountLbl, &imageAmount, &amountVal, &fitLbl, &imageFit }) c->setVisible (false);
     if (settingsOpen)
@@ -668,6 +695,8 @@ void InspectorContent::resized()
     sep();
     y -= 2;
     row (marksRow);
+    limiterBadge.setBounds (ix + 50, y + 4, 58, 16);
+    row (limiterRow);
     sep();
     resetBtn.setBounds (ix + iw - 104, y, 104, 20);   // the last row, on the right (guide §5)
     y += 20;
@@ -675,6 +704,7 @@ void InspectorContent::resized()
     y += cardPad;
     cards.push_back ({ x0, top, cw, y - top });
     y += cardGap;
+    limiterBadge.setVisible (limiterWorks() && settingsOpen);
     contentHeight = y;
     tick();
     repaint();
