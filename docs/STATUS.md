@@ -85,7 +85,7 @@ Native (JUCE) port of grainBox (ixi software, 2004, SuperCollider 3).
   signed, the macOS note in the Release, `SessionStore.h`; also NaN (39) and the top bar in narrow windows (41). Row 34 (Pitch Range) does not
   apply.
 - In `main` (PR #6, bc07255), SYNC.md row 38: the guide's `enableMenu` and exact `Limiter.h` in place of GrainBox's own code. For the next version.
-- On `guide-row-39` (from `next`, not merged), SYNC.md row 39: `Limiter.h`, whose label goes off in silence; `asan-build.sh` fails when a test fails.
+- In `main` (PR #7, 84f2d54), SYNC.md row 39: `Limiter.h`, whose label goes off in silence; `asan-build.sh` fails when a test fails.
 - `reset to default`: the owner thinks it makes little sense now that `new session` does all it does (it only keeps the boxes);
   it is a question for every app (SYNC.md, to think about), nothing decided.
 - Not run since v0.1.0: the full build (macOS, Windows, plugins, pluginval). Before a release.
