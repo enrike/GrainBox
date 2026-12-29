@@ -10,7 +10,8 @@ const char* const HELP_TEXT = R"(THE IDEA
 GrainBox is a granular sampler with two grain spaces, A (left half) and B (right half). Each space cuts its own sound into short grains and plays many of them at once, through its own reverb. In each space ten coloured boxes set how: where a box is, left <-> right (X) and bottom <-> top (Y), sets one or two values of the sound. Move the boxes and the texture changes while it plays.
 
 GET STARTED
-- Load a sound: Load Sample(s) in the SPACE card, or drop audio files on a half of the field (that space takes it). The first sound loaded also goes to the other space if it has none.
+- GrainBox opens with a sound inside, amiu, in both spaces: press Play and it sounds. It is a sample like any other: once deleted it does not come back by itself.
+- Load a sound: Load Sample(s) in the SPACE card, or drop audio files on a half of the field (that space takes it). It also goes to the other space if that one has none.
 - Press Play (top bar, or Space). GrainBox starts stopped.
 - Drag the boxes. The Blue box chooses where in the sound the grains come from: the waveform under it is the sound (or its region), start on the left, end on the right.
 

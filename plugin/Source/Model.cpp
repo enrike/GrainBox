@@ -143,6 +143,9 @@ Model::Model (GrainEngine& e, AudioProcessorValueTreeState& a) : engine (e), apv
     store.addPreset ("2 Rhythm.json",  BinaryData::_2_Rhythm_json,  BinaryData::_2_Rhythm_jsonSize);
     store.addPreset ("3 Melody.json",  BinaryData::_3_Melody_json,  BinaryData::_3_Melody_jsonSize);
     store.addPreset ("4 Extreme.json", BinaryData::_4_Extreme_json, BinaryData::_4_Extreme_jsonSize);
+    // the first start sounds; a saved state then brings its own library
+    if (auto* item = addBuiltInSound())
+        for (int s = 0; s < NUM_SPACES; ++s) { spaceSampleId[(size_t) s] = item->id; pushSpaceSample (s); }
     startTimerHz (15);
 }
 
@@ -468,6 +471,87 @@ void Model::importAudioFiles (const Array<File>& in, int targetSpace)
     loadFilesAsync (files, LoadKind::User, targetSpace);
 }
 
+/** The sound and its waveform; nullptr if it cannot be read or stop() says so. It may throw std::bad_alloc. */
+static std::unique_ptr<SampleItem> decodeSample (AudioFormatReader& reader, const std::function<bool()>& stop)
+{
+    const int len = (int) reader.lengthInSamples;
+    const int nch = std::min (2, (int) reader.numChannels);
+    auto item = std::make_unique<SampleItem>();
+    item->duration = len / reader.sampleRate;
+    auto d = std::make_unique<SampleData>();
+    d->len = len;
+    d->sr = reader.sampleRate;
+    // read in chunks of 1M frames, mixed to mono on the way (decision 10): no whole-file stereo buffer
+    d->mono.assign ((size_t) len, 0.0f);
+    AudioBuffer<float> chunk (nch, std::min (len, 1 << 20));
+    for (int pos = 0; pos < len; pos += chunk.getNumSamples())
+    {
+        if (stop()) return nullptr;
+        const int m = std::min (chunk.getNumSamples(), len - pos);
+        if (! reader.read (&chunk, 0, m, pos, true, nch > 1)) return nullptr;
+        const float* l = chunk.getReadPointer (0);
+        const float* r = chunk.getReadPointer (nch > 1 ? 1 : 0);
+        float* out = d->mono.data() + pos;
+        if (nch > 1) for (int i = 0; i < m; ++i) out[i] = 0.5f * (l[i] + r[i]);
+        else std::copy (l, l + m, out);
+    }
+    item->peaks.assign (NUM_PEAKS, 0.0f);
+    float top = 0.0f;
+    for (int i = 0; i < NUM_PEAKS; ++i)
+    {
+        float mx = 0;
+        const int a = (int) ((int64) i * len / NUM_PEAKS), e = std::max (a + 1, (int) ((int64) (i + 1) * len / NUM_PEAKS));
+        for (int j = a; j < std::min (len, e); ++j) mx = std::max (mx, std::abs (d->mono[(size_t) j]));
+        item->peaks[(size_t) i] = mx;
+        top = std::max (top, mx);
+    }
+    if (top > 0.001f) for (auto& p : item->peaks) p = std::min (1.0f, p / top);   // the waveform fills its height
+    item->data = std::move (d);
+    return item;
+}
+
+// ---------------------------------------------------------------- the sound inside the app (guide §4, decision 42)
+static const char* const BUILT_IN_NAME = "amiu";       // written in the sessions: do not change it after a release
+static const char* const BUILT_IN_PREFIX = "builtin:";
+
+bool Model::isBuiltIn (const String& path) { return path == String (BUILT_IN_PREFIX) + BUILT_IN_NAME; }
+
+/** The name kept in the sessions: the file's, or the sound's own when it is inside the app. */
+static String fileNameOf (const SampleItem& s) { return Model::isBuiltIn (s.path) ? s.name : File (s.path).getFileName(); }
+
+SampleItem* Model::addBuiltInSound()
+{
+    for (auto& it : library) if (isBuiltIn (it->path)) return it.get();
+    if (freeSampleSlots.empty()) return nullptr;
+    std::unique_ptr<AudioFormatReader> reader (formats.createReaderFor (std::make_unique<MemoryInputStream> (BinaryData::amiu_aif, (size_t) BinaryData::amiu_aifSize, false)));
+    if (reader == nullptr) return nullptr;
+    std::unique_ptr<SampleItem> item;
+    try { item = decodeSample (*reader, [] { return false; }); } catch (const std::bad_alloc&) {}
+    if (item == nullptr) return nullptr;
+    item->name = BUILT_IN_NAME;
+    item->path = String (BUILT_IN_PREFIX) + BUILT_IN_NAME;
+    item->id = nextSampleId++;
+    item->engineSlot = freeSampleSlots.back();
+    freeSampleSlots.pop_back();
+    engine.samples[(size_t) item->engineSlot].store (item->data.get(), std::memory_order_release);
+    library.push_back (std::move (item));
+    listeners.call ([] (Listener& l) { l.libraryChanged(); });
+    return library.back().get();
+}
+
+void Model::removeBuiltInSound()
+{
+    const auto it = std::find_if (library.begin(), library.end(), [] (auto& s) { return isBuiltIn (s->path); });
+    if (it == library.end()) return;
+    for (int s = 0; s < NUM_SPACES; ++s) if (spaceSampleId[(size_t) s] == (*it)->id) spaceSampleId[(size_t) s] = 0;
+    engine.samples[(size_t) (*it)->engineSlot].store (nullptr, std::memory_order_release);
+    for (int s = 0; s < NUM_SPACES; ++s) pushSpaceSample (s);
+    freeSampleSlots.push_back ((*it)->engineSlot);
+    retire (std::move (*it));
+    library.erase (it);
+    listeners.call ([] (Listener& l) { l.libraryChanged(); });
+}
+
 void Model::loadFilesAsync (Array<File> files, LoadKind kind, int targetSpace)
 {
     WeakReference<Model> weak (this);
@@ -494,51 +578,21 @@ void Model::loadFilesAsync (Array<File> files, LoadKind kind, int targetSpace)
                 problems->add (f.getFileName() + " is longer than " + String (MAX_SAMPLE_MINUTES) + " minutes");
                 continue;
             }
-            const int len = (int) reader->lengthInSamples;
-            const int nch = std::min (2, (int) reader->numChannels);
-            auto item = std::make_unique<SampleItem>();
-            item->name = f.getFileNameWithoutExtension();
-            item->path = f.getFullPathName();
-            item->duration = len / reader->sampleRate;
-            auto d = std::make_unique<SampleData>();
-            d->len = len;
-            d->sr = reader->sampleRate;
-            try
-            {
-                // read in chunks of 1M frames, mixed to mono on the way (decision 10): no whole-file stereo buffer
-                d->mono.assign ((size_t) len, 0.0f);
-                AudioBuffer<float> chunk (nch, std::min (len, 1 << 20));
-                bool ok = true;
-                for (int pos = 0; pos < len && ok; pos += chunk.getNumSamples())
-                {
-                    if (exiting()) return;
-                    const int m = std::min (chunk.getNumSamples(), len - pos);
-                    ok = reader->read (&chunk, 0, m, pos, true, nch > 1);
-                    const float* l = chunk.getReadPointer (0);
-                    const float* r = chunk.getReadPointer (nch > 1 ? 1 : 0);
-                    float* out = d->mono.data() + pos;
-                    if (nch > 1) for (int i = 0; i < m; ++i) out[i] = 0.5f * (l[i] + r[i]);
-                    else std::copy (l, l + m, out);
-                }
-                if (! ok) { problems->add (f.getFileName() + " could not be read"); continue; }
-            }
+            std::unique_ptr<SampleItem> item;
+            try { item = decodeSample (*reader, exiting); }
             catch (const std::bad_alloc&)   // an exception on the loader thread would end the app or the host
             {
                 problems->add (f.getFileName() + ": not enough memory");
                 continue;
             }
-            item->peaks.assign (NUM_PEAKS, 0.0f);
-            float top = 0.0f;
-            for (int i = 0; i < NUM_PEAKS; ++i)
+            if (item == nullptr)
             {
-                float mx = 0;
-                const int a = (int) ((int64) i * len / NUM_PEAKS), e = std::max (a + 1, (int) ((int64) (i + 1) * len / NUM_PEAKS));
-                for (int j = a; j < std::min (len, e); ++j) mx = std::max (mx, std::abs (d->mono[(size_t) j]));
-                item->peaks[(size_t) i] = mx;
-                top = std::max (top, mx);
+                if (exiting()) return;
+                problems->add (f.getFileName() + " could not be read");
+                continue;
             }
-            if (top > 0.001f) for (auto& p : item->peaks) p = std::min (1.0f, p / top);   // the waveform fills its height
-            item->data = std::move (d);
+            item->name = f.getFileNameWithoutExtension();
+            item->path = f.getFullPathName();
             items->push_back (std::move (item));
         }
         MessageManager::callAsync ([weak, items, problems, kind, targetSpace]
@@ -630,7 +684,7 @@ SampleItem* Model::findSample (const SampleRef& ref)
 {
     for (auto& s : library) if (ref.path.isNotEmpty() && s->path == ref.path) return s.get();
     for (auto& s : library)
-        if (ref.name.isNotEmpty() && (File (s->path).getFileName().equalsIgnoreCase (ref.name) || s->name.equalsIgnoreCase (ref.name)))
+        if (ref.name.isNotEmpty() && (fileNameOf (*s).equalsIgnoreCase (ref.name) || s->name.equalsIgnoreCase (ref.name)))
             return s.get();
     return nullptr;
 }
@@ -770,8 +824,8 @@ bool Model::stopRecorderIfRateChanged()
 String Model::currentSampleName() const
 {
     for (int s = 0; s < NUM_SPACES; ++s)
-        if (const auto* item = spaceSample (s)) return File (item->path).getFileName();
-    return library.empty() ? String() : File (library.front()->path).getFileName();
+        if (const auto* item = spaceSample (s)) return fileNameOf (*item);
+    return library.empty() ? String() : fileNameOf (*library.front());
 }
 
 var Model::toSessionJson() const
@@ -794,7 +848,7 @@ var Model::toSessionJson() const
         o->setProperty ("name", name);
         samples.add (var (o.release()));
     };
-    for (auto& s : library) addPath (s->path, File (s->path).getFileName());
+    for (auto& s : library) addPath (s->path, fileNameOf (*s));
     for (auto& p : pending) if (p) addPath (p->path, p->name);
     root->setProperty ("samples", samples);
     // SessionStore::resolveSamples reads "activeSample": the sample of space A
@@ -1013,6 +1067,7 @@ bool Model::applySessionJson (const var& data, const File& sessionFile)
         for (const auto& s : *sa)
         {
             SampleRef ref { s["name"].toString(), s["path"].toString() };
+            if (isBuiltIn (ref.path) && addBuiltInSound() != nullptr) { refs.push_back (ref); continue; }
             const File f = ixi::SessionStore::resolveFile (s, sessionFile, ref.name);
             if (f != File()) ref.path = f.getFullPathName();
             bool loaded = false;
@@ -1240,6 +1295,10 @@ void Model::fromValueTree (const ValueTree& state)
     const var data = JSON::parse (v.getProperty ("session").toString());
     if (data.isObject() && data["spaces"].isArray())
     {
+        // the sound inside the app is only for the first start: a state without it (deleted, or older) does not get it
+        bool hasBuiltIn = false;
+        if (const auto* sa = data["samples"].getArray()) for (const auto& e : *sa) hasBuiltIn |= isBuiltIn (e["path"].toString());
+        if (! hasBuiltIn) removeBuiltInSound();
         restoringState = true;
         applySessionJson (data, {});
         restoringState = false;

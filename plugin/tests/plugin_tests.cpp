@@ -96,11 +96,87 @@ struct Runner : private Timer
         proc->prepareToPlay (48000, 512);
         proc->model.recordingsDir = dir.getChildFile ("recordings");
         proc->recordDir = dir.getChildFile ("rec");
+        builtInSound();
+        proc->model.deleteAllSamples();   // the tests bring their own
         proc->model.addListener (&toasts);
         editor.reset (static_cast<GrainBoxEditor*> (proc->createEditor()));
         editor->setSize (1280, 820);
         proc->model.importAudioFiles ({ hole, amiu });
         startTimer (20);
+    }
+
+    /** The sound inside the app (guide §4, SYNC row 26). */
+    void builtInSound()
+    {
+        auto has = [] (Model& mm) { return std::any_of (mm.library.begin(), mm.library.end(), [] (auto& s) { return Model::isBuiltIn (s->path); }); };
+        auto peakOf = [this] (GrainBoxProcessor& p) { float pk = 0; for (int k = 0; k < 940; ++k) { render (1, p); pk = std::max (pk, buf.getMagnitude (0, 512)); } return pk; };
+        {
+            // the presets with it, at the first start and with the limiter off
+            auto other = std::make_unique<GrainBoxProcessor>();
+            other->prepareToPlay (48000, 512);
+            auto& mm = other->model;
+            mm.setPlaying (true);
+            String levels;
+            bool sounds = true, clean = true;
+            for (int i = 0; i < 4; ++i)
+            {
+                mm.selectSession (mm.store.displayNames().indexOf (presetNames()[i]));
+                mm.setParam ("limiter", 0.0f);
+                const float peak = peakOf (*other);
+                levels << " " << String (Decibels::gainToDecibels (peak), 1);
+                sounds = sounds && peak > 0.03f && has (mm);
+                clean = clean && peak < 1.0f;
+            }
+            check (sounds && clean, "first start: the four presets play with the sound inside the app, under 0 dB (" + levels.trim() + " dB)");
+        }
+        auto& m = proc->model;
+        check (m.library.size() == 1 && m.library[0]->name == "amiu" && Model::isBuiltIn (m.library[0]->path) && near ((float) m.library[0]->duration, 1.19f, 0.01f)
+               && m.spaceSample (0) == m.library[0].get() && m.spaceSample (1) == m.library[0].get(), "first start: amiu, inside the app, in both spaces");
+        check (! m.isPlaying() && render (20, *proc) < 1.0e-9f, "and it opens stopped, in silence");
+        m.setPlaying (true);
+        m.setParam ("limiter", 0.0f);
+        const float peak = peakOf (*proc);
+        check (peak > 0.05f && peak < 0.7f, "Play sounds, at a moderate level (" + String (Decibels::gainToDecibels (peak), 1) + " dB)");
+        m.setParam ("limiter", 1.0f);
+        m.setPlaying (false);
+        const var session = JSON::parse (JSON::toString (m.toSessionJson()));
+        check (session["samples"][0]["path"].toString() == "builtin:amiu" && session["samples"][0]["name"].toString() == "amiu", "a session writes it as built in");
+        MemoryBlock with, without;
+        proc->getStateInformation (with);
+        m.deleteSample (m.library[0]->id);
+        check (! has (m) && m.spaceSample (0) == nullptr && m.spaceSample (1) == nullptr, "it can be deleted");
+        m.newSession();
+        check (! has (m), "and new session does not bring it back");
+        proc->getStateInformation (without);
+        {
+            auto other = std::make_unique<GrainBoxProcessor>();
+            other->setStateInformation (without.getData(), (int) without.getSize());
+            check (other->model.library.empty() && other->model.spaceSample (0) == nullptr, "opened again after deleting it: not there");
+            other->setStateInformation (with.getData(), (int) with.getSize());
+            check (other->model.library.size() == 1 && has (other->model) && other->model.spaceSample (0) != nullptr && other->model.spaceSample (1) != nullptr,
+                   "a state with it: found in the app, with no file");
+            restoreOldState (*other, "state_v010.xml");
+            check (! has (other->model), "a state from before it does not get it");
+        }
+        check (m.applySessionJson (session, {}) && has (m) && m.spaceSample (0) != nullptr && m.spaceSample (1) != nullptr && ! m.isLoading(), "a session with it: found in the app");
+        {
+            // an older version sees a path that is no file: like this one, that is not known here either
+            auto other = std::make_unique<GrainBoxProcessor>();
+            const var odd = JSON::parse (JSON::toString (session).replace ("builtin:amiu", "builtin:another").replace ("\"amiu\"", "\"another\""));
+            other->model.applySessionJson (odd, {});
+            check (other->model.spaceSample (0) == nullptr && other->model.lastSessionNote.contains ("missing: another"), "one that it does not know: missing, and it does not fail");
+        }
+        if (shots != File())
+        {
+            std::unique_ptr<GrainBoxEditor> ed (static_cast<GrainBoxEditor*> (proc->createEditor()));
+            ed->setSize (1280, 820);
+            const File f = shots.getChildFile ("first_start.png");
+            f.deleteFile();
+            FileOutputStream os (f);
+            PNGImageFormat().writeImageToStream (ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.0f), os);
+        }
+        m.newSession();
+        render (40, *proc);   // the fade of its Stop
     }
 
     bool waitFor (bool cond, const String& what)
@@ -1185,6 +1261,7 @@ struct Runner : private Timer
                 imgProc->prepareToPlay (48000, 512);
                 imgProc->model.addListener (&toasts);
                 auto& pm = imgProc->model;
+                pm.deleteAllSamples();   // the sound inside the app: here the library is empty
                 const std::pair<const char*, int> files[] = { { BinaryData::_1_Calm_json, BinaryData::_1_Calm_jsonSize },
                                                               { BinaryData::_2_Rhythm_json, BinaryData::_2_Rhythm_jsonSize },
                                                               { BinaryData::_3_Melody_json, BinaryData::_3_Melody_jsonSize },
