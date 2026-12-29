@@ -420,14 +420,6 @@ void InspectorContent::regionGesture (bool begin)
         if (begin) p->beginChangeGesture(); else p->endChangeGesture();
 }
 
-void InspectorContent::enableMenu (ComboBox& box, bool on)
-{
-    // disabled with the keyboard in it (Source chosen, then R) it would take the shortcuts with it: the field has them back first
-    if (! on && box.hasKeyboardFocus (true))
-        if (auto* editor = findParentComponentOfClass<AudioProcessorEditor>()) editor->grabKeyboardFocus();
-    box.setEnabled (on);
-}
-
 void InspectorContent::syncRecorder()
 {
     const ScopedValueSetter<bool> svs (updating, true);

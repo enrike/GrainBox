@@ -61,7 +61,7 @@ Native (JUCE) port of grainBox (ixi software, 2004, SuperCollider 3).
 - **Background image** (guide §3, decision 31): one per space (Image A / B, Amount, Fit in SETTINGS; dropped on a
   half), a copy in the sessions, each image once in the plugin state; help; tests.
 
-- **Guide: 6383645** (the guide commit GrainBox is up to date with, guide §1 "Stay in sync").
+- **Guide: 914ee94** (the guide commit GrainBox is up to date with, guide §1 "Stay in sync").
 
 ## Where it stands (2026-12-26) and the next step
 
@@ -84,6 +84,7 @@ Native (JUCE) port of grainBox (ixi software, 2004, SuperCollider 3).
   held `R`, the limiter (decision 38), a recording and the sample rate (40), the system's sound card on Linux, `concurrency` in the CI, the AU
   signed, the macOS note in the Release, `SessionStore.h`; also NaN (39) and the top bar in narrow windows (41). Row 34 (Pitch Range) does not
   apply.
+- On `guide-row-38` (from `next`, not merged), SYNC.md row 38: the guide's `enableMenu` and exact `Limiter.h` in place of GrainBox's own code. For the next version.
 - `reset to default`: the owner thinks it makes little sense now that `new session` does all it does (it only keeps the boxes);
   it is a question for every app (SYNC.md, to think about), nothing decided.
 - Not run since v0.1.0: the full build (macOS, Windows, plugins, pluginval). Before a release.
