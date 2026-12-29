@@ -106,7 +106,7 @@ closed and when rendering offline. Two `GrainSpace`s, summed into the master.
   (grains and reverb cleared); On starts it again.
 - **Play / Stop** (`play` parameter): Stop fades the whole output in 30 ms (guide §6) and resets both spaces; Play
   starts triggering.
-- **Master**: Vol in dB (−60 … +6, default 0), L/R peak meters (dBFS, red above 0), Rec WAV; CPU load
+- **Master**: Vol in dB (−60 … +6, default 0), L/R peak meters (dBFS, red above 0), Rec WAV; a limiter after Vol (decision 38); CPU load
   (`AudioProcessLoadMeasurer`) and grains in use for the badge.
 - **Grain events for the UI**: each new grain pushes `{space, position 0…1 in the region, duration, amp}` into a
   lock-free FIFO (dropped if full); the field drains it to draw the marks.
@@ -165,7 +165,7 @@ Beta, ixi software, 2004, SuperCollider 3").
 
 Guide §5: JSON with `"app": "GrainBox"`, schema 1, the library (`samples: [{path, name}]`), and per space
 `{sample, on, clip: {start, end}, boxes: [{x, y} × 10], backgroundColor, pitchGrid, scale}` (legend order, by
-name; grid and scale by id as the other apps: `"scale"`, `"minpenta"`), plus `grainMarks`, `masterVol`. A v0.1.0
+name; grid and scale by id as the other apps: `"scale"`, `"minpenta"`), plus `grainMarks`, `masterVol`, `limiter`. A v0.1.0
 session's top-level `backgroundColor` goes to both halves. Name `grainbox-<sample of A>-<date>.json`. Switching never starts or stops play; the
 boxes jump to their new places (the parameters follow).
 - A space's background image is linked: `image: { path, name, amount, fit }` (decision 31). A session without the `samples`

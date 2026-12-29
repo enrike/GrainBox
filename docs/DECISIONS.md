@@ -55,8 +55,8 @@ the choice made here is marked *(chosen in the session)*, so the owner can chang
   active space · 1…9, 0 = select box 1…10 of the active space (legend order, `DESIGN.md` §5).
 - **(19) Automatic motion**: none in v0.1.0.
 - **(20) Demo sample**: the owner approved two of the original's demo sounds, `amiu.aif` and `hole.aif` (mono, 16-bit,
-  44.1 kHz), as the test and screenshot sounds, in `plugin/tests/data/` as they are. Nothing is embedded in the
-  binary; the 2004 screenshot stays out of `docs/`.
+  44.1 kHz), as the test and screenshot sounds, in `plugin/tests/data/` as they are. Nothing was embedded in the
+  binary until decision 42; the 2004 screenshot stays out of `docs/`.
 - **(21) Repository**: `main` starts with an initial commit holding a short README and the LICENSE (as StockSynth),
   pushed with the first "sube"; the work branches go on top of it.
 - **(22) Name**: **GrainBox** (app, plugin, Help), plugin code `Grbx`.
@@ -193,9 +193,20 @@ the choice made here is marked *(chosen in the session)*, so the owner can chang
   "Space A": turn off / turn on, import sound…, sound ▸, copy sound to space B, copy all to space B, stop / play. No reverse:
   GrainBox has none (a rate below 0 plays backwards). Dragged to the other half it copies the sound, with Shift all.
   - `copy sound`: the sample and its region. `copy all`: also the ten boxes and the pitch grid, because here the boxes
-    are the settings of the space, not its place *(to be confirmed by the owner)*. The other space keeps its On / Off,
+    are the settings of the space, not its place (OK'd by the owner). The other space keeps its On / Off,
     its background colour and its image. Without a sound, `copy all` leaves the other space's sound as it is.
   - Double-click = On / Off only when both clicks are on the background: on a box it would silence a space by mistake.
+- **(38) A limiter at the output** (guide §6; owner, 26 Dec 2026), `ixi/source/Limiter.h`: after Vol, before the meters, Rec WAV and what
+  SAMPLING takes from the output. A host parameter ("Limiter", the last one, on by default) with its switch in SETTINGS and an amber
+  label with what it takes off. 3 ms of latency, told to the host, the same with it off. In sessions `limiter` (absent = on).
+- **(39) What is not a number does not reach the engine** (guide §10): the processor keeps the last good value of each parameter; 0 Hz counts as 44100.
+- **(40) A recording ends when the sample rate changes** (guide §6), SAMPLING and Rec WAV: what there was is saved, and a red toast says it.
+- **(41) The top bar in narrow windows** (guide §3): the buttons always stay; the L/R peaks go first, then the value of Vol, then the engine
+  badge. Before, under some 1100 px the title and the logo were covered and Full Screen was hidden.
+- **(42) A sound inside the app** (guide §4; the owner chose `amiu` and confirmed that it may be distributed, 29 Dec 2026):
+  `plugin/Resources/amiu.aif`, as binary data. The first time (no saved state; a new plugin instance) it is in both spaces, stopped. A sample
+  like any other: once deleted it does not come back, and a state from before does not get it. Sessions write it as `builtin:amiu`. Both spaces
+  have a sound from the start, so the first one loaded goes only to the space chosen (it used to go to both).
 - **Errors in red, 5 s** (guide's `Toast.h`): every message says whether it is an error (`Model::notifyToast (text, isError)`,
   `SessionStore::messageIsError`). Files not loaded are listed with the reason.
 - **Sliders pixel by pixel** (guide §3): SAMPLING Gain and Start at and the image's Amount have no step; the numbers next

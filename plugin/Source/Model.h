@@ -140,6 +140,7 @@ public:
     std::array<bool, NumFoldCards> cardOpen { false, false, true };
     std::atomic<float> cpuLoad { 0.0f };                       // 0..1, set by the processor
 
+    static bool isBuiltIn (const juce::String& path);   // the sound inside the app: "builtin:amiu"
     SampleItem* getSample (int id);
     const SampleItem* getSample (int id) const;
     const SampleItem* spaceSample (int space) const { return getSample (spaceSampleId[(size_t) space]); }
@@ -213,6 +214,9 @@ public:
     void toggleRecorder();
     void startRecorder();
     void stopRecorder();
+    bool stopRecorderIfRateChanged();
+    bool isLimiterOn() const { return param ("limiter") >= 0.5f; }
+    std::function<float()> takeLimiterDb;          // how much the limiter has turned down since the last call, 0 or less (set by the processor; only the panel asks)
     juce::File recordingsDir;                      // empty = Music/GrainBox/recordings (tests use another)
     juce::File recordingsFolder() const;
     juce::File nextRecordingFile() const;
@@ -246,6 +250,8 @@ private:
     void loadFilesAsync (juce::Array<juce::File> files, LoadKind kind, int targetSpace);
     void onFilesLoaded (std::vector<std::unique_ptr<SampleItem>> items, LoadKind kind, int targetSpace, const juce::StringArray& problems);
     SampleItem* findSample (const SampleRef& ref);
+    SampleItem* addBuiltInSound();                 // the one there is, or a new one; nullptr: no room
+    void removeBuiltInSound();
     int relinkPending();
     void retire (std::unique_ptr<SampleItem> item);
     void pushSpaceSample (int space);
@@ -266,6 +272,7 @@ private:
     std::vector<int> freeSampleSlots;
     bool restoringState = false;
     int loadingJobs = 0;
+    bool recordingCut = false;                     // the recording being loaded ended because the sample rate changed
     std::array<int, NUM_SPACES> imageRequest {};   // only the last request of each space counts
     int imageJobs = 0;
     juce::StringArray missingImages;               // of the session being applied

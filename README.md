@@ -28,7 +28,8 @@ standalone app and as a VST3 / LV2 / AU plugin inside a DAW, on Windows, macOS a
   with Scale and Harmonic every grain plays on the grid (root = the sample's own pitch).
   Sixteen scales, among them Pelog with its real tuning.
 - **Grain marks**: every grain draws a thin line on the waveform where it reads the sound.
-- **Play / Stop** (Space) in the top bar: GrainBox starts stopped.
+- **Play / Stop** (Space) in the top bar: GrainBox starts stopped, the first time with a sound of its own (`amiu`, from
+  the 2004 grainBox) in both spaces.
 - **Sessions** store both spaces (boxes, sounds, regions, On / Off, grid, colour), the settings and the list of samples; you can
   switch between them while playing. Four presets (1 Calm, 2 Rhythm, 3 Melody, 4 Extreme) are in the menu from the start:
   they keep your sounds.
@@ -132,7 +133,7 @@ the first time (see Install).
 | `plugin/Source/ui/FieldComponent.*` | The field: the two halves, waveforms, grain marks, boxes and their connections, selection, tooltips |
 | `plugin/Source/ui/InspectorComponent.*` | Right panel: SPACE (with the Region and the pitch grid) / SAMPLING / SESSIONS / SETTINGS (with the background image) |
 | `plugin/Source/ui/TopBar.*`, `ui/HelpOverlay.*` | Top bar (Play / Stop, CPU and grains, meters, Vol, Rec WAV) and the help |
-| `plugin/Source/StandaloneApp.cpp` | Custom standalone app: Options only has the audio settings; JACK on Linux when a server runs |
+| `plugin/Source/StandaloneApp.cpp` | Custom standalone app: Options only has the audio settings; on Linux JACK when a server runs, with the system's default sound card until the user chooses |
 | `plugin/Source/ixi/` | Shared parts from [ixi-juce-guide](https://github.com/enrike/ixi-juce-guide) (look, background image, sessions, pitch grid and scales, toasts, region editor, standalone window), copied unchanged |
 | `presets/`, `scripts/make-presets.py` | The four presets and the script that writes them |
 | `plugin/tests/` | Engine tests, processor + editor tests, VST3 / LV2 test host; `data/amiu.aif` and `data/hole.aif` are two of the original's demo sounds |

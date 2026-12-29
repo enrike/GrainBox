@@ -7,6 +7,7 @@
 #include "dsp/GrainEngine.h"
 #include "Model.h"
 #include "ixi/snippets/TimedMessageLock.h"
+#include "ixi/source/Limiter.h"
 
 class GrainBoxProcessor : public juce::AudioProcessor,
                           private juce::AsyncUpdater,
@@ -58,6 +59,7 @@ public:
     std::unique_ptr<ixi::TimedMessageLock> destructionLock;
 
     grainbox::GrainEngine engine;
+    ixi::Limiter limiter;                    // at the output (guide §6)
     juce::AudioProcessorValueTreeState apvts;
     grainbox::Model model { engine, apvts };
 
@@ -68,13 +70,17 @@ private:
     void readState (const void* data, int size);
     void refreshStateCache();
     void handleAsyncUpdate() override;
-    void timerCallback() override { refreshStateCache(); }
+    void forgetPendingState (juce::uint32 applied);
+    void timerCallback() override { endRecordingsOfAnotherRate(); refreshStateCache(); }
     juce::CriticalSection stateCacheLock;
     juce::MemoryBlock stateCache, pendingState;
     bool hasPendingState = false;
+    juce::uint32 stateCounter = 0;           // one more with every setState, also under stateCacheLock
 
     std::atomic<float>* pPlay = nullptr;
     std::atomic<float>* pMaster = nullptr;
+    std::atomic<float>* pLimiter = nullptr;
+    grainbox::Params engineParams;           // audio thread: a value that is not a number leaves the last one
     struct SpacePtrs
     {
         std::array<std::atomic<float>*, grainbox::kNumParams> v {};
@@ -87,7 +93,8 @@ private:
     std::array<SpacePtrs, grainbox::NUM_SPACES> pSpace {};
     juce::AudioProcessLoadMeasurer loadMeasurer;
 
-    double currentSampleRate = 44100.0;
+    void endRecordingsOfAnotherRate();       // SAMPLING and Rec WAV (guide §6); message thread
+    std::atomic<double> currentSampleRate { 44100.0 }, recordingRate { 44100.0 };
     juce::AudioBuffer<float> monoScratch;
 
     juce::TimeSliceThread writerThread { "GrainBox recorder" };

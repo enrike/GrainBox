@@ -601,7 +601,7 @@ PopupMenu FieldComponent::spaceMenu (int space) const
     m.addItem (mCopySound, "copy sound" + other, model.hasSound (space));
     m.addItem (mCopyAll, "copy all" + other);
     m.addSeparator();
-    m.addItem (mPlay, model.isPlaying() ? "stop" : "play");
+    if (model.isPlaying()) m.addItem (mStop, "stop"); else m.addItem (mPlay, "play");
     return m;
 }
 
@@ -614,7 +614,9 @@ void FieldComponent::spaceMenuChosen (int space, int item)
         case mImport: if (onImportSound) onImportSound (space); break;
         case mCopySound: model.copySpace (space, 1 - space, false); break;
         case mCopyAll: model.copySpace (space, 1 - space, true); break;
-        case mPlay: model.togglePlay(); break;
+        // what the menu said, also if the host started or stopped it meanwhile
+        case mPlay: if (! model.isPlaying()) model.setPlaying (true); break;
+        case mStop: if (model.isPlaying()) model.setPlaying (false); break;
         default:
             if (item >= mSound && item < mSound + (int) model.library.size())
                 model.setSpaceSample (space, model.library[(size_t) (item - mSound)]->id);

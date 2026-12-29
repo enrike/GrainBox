@@ -164,6 +164,8 @@ public:
     // --- audio thread ---
     void prepare (double sampleRate);
     void process (float* outL, float* outR, int n, const Params& p) noexcept;
+    /** The L/R meters: call it with what goes out, after the limiter. R = nullptr: mono. */
+    void meter (const float* L, const float* R, int n) noexcept;
     void reset() noexcept;        // every grain and reverb tail silent at once (no fade)
 
     /** Equal-power pan of TGrains: gains for a pan of -1..+1 (0 = 0.707 each). */

@@ -133,5 +133,6 @@
   "activeSpace": "A",
   "guides": true,
   "grainMarks": true,
-  "masterVol": 0.0
+  "masterVol": 0.0,
+  "limiter": true
 }

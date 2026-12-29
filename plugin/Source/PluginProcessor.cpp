@@ -21,6 +21,8 @@ GrainBoxProcessor::GrainBoxProcessor()
 {
     pPlay = apvts.getRawParameterValue ("play");
     pMaster = apvts.getRawParameterValue ("masterVolume");
+    pLimiter = apvts.getRawParameterValue ("limiter");
+    model.takeLimiterDb = [this] { return limiter.takeReductionDb(); };
     for (int s = 0; s < grainbox::NUM_SPACES; ++s)
     {
         auto& sp = pSpace[(size_t) s];
@@ -50,11 +52,15 @@ GrainBoxProcessor::~GrainBoxProcessor()
 
 void GrainBoxProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
-    currentSampleRate = sampleRate;
+    sampleRate = sampleRate > 0 ? sampleRate : 44100.0;   // as the recorder does
+    const bool another = ! exactlyEqual (currentSampleRate.exchange (sampleRate), sampleRate);
     monoScratch.setSize (2, std::max (1, samplesPerBlock) * 2, false, true, false);
     engine.prepare (sampleRate);
+    limiter.prepare (sampleRate);
+    setLatencySamples (ixi::Limiter::latency (sampleRate));   // the same with the limiter off
     loadMeasurer.reset (sampleRate, std::max (1, samplesPerBlock));
     model.recorder.prepare (sampleRate, samplesPerBlock);
+    if (another && (recording.load() || model.recorder.rateChanged())) triggerAsyncUpdate();   // maybe not the message thread
 }
 
 bool GrainBoxProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -74,20 +80,23 @@ void GrainBoxProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& mi
     for (int ch = 0; ch < buffer.getNumChannels(); ++ch) buffer.clear (ch, 0, n);
     midi.clear();
 
-    grainbox::Params p;
-    constexpr auto relaxed = std::memory_order_relaxed;
-    p.masterDb = pMaster->load (relaxed);
-    p.play = pPlay->load (relaxed) >= 0.5f;
+    // a parameter that is not a number would stay in the engine's glides for ever (guide §10): the last good value stays
+    auto& p = engineParams;
+    auto read = [] (const std::atomic<float>* v, float& to) { const float x = v->load (std::memory_order_relaxed); if (std::isfinite (x)) to = x; };
+    auto on = [&read] (const std::atomic<float>* v, bool was) { float x = was ? 1.0f : 0.0f; read (v, x); return x >= 0.5f; };
+    auto index = [&read] (const std::atomic<float>* v, int was) { auto x = (float) was; read (v, x); return (int) std::lround (x); };
+    read (pMaster, p.masterDb);
+    p.play = on (pPlay, p.play);
     for (int s = 0; s < grainbox::NUM_SPACES; ++s)
     {
         const auto& src = pSpace[(size_t) s];
         auto& dst = p.space[s];
-        for (int k = 0; k < grainbox::kNumParams; ++k) dst.v[k] = src.v[(size_t) k]->load (relaxed);
-        dst.clipStart = src.clipStart->load (relaxed);
-        dst.clipEnd = src.clipEnd->load (relaxed);
-        dst.on = src.on->load (relaxed) >= 0.5f;
-        dst.pitchGrid = (int) std::lround (src.pitchGrid->load (relaxed));
-        dst.scale = ixi::clampScale ((int) std::lround (src.scale->load (relaxed)));
+        for (int k = 0; k < grainbox::kNumParams; ++k) read (src.v[(size_t) k], dst.v[k]);
+        read (src.clipStart, dst.clipStart);
+        read (src.clipEnd, dst.clipEnd);
+        dst.on = on (src.on, dst.on);
+        dst.pitchGrid = index (src.pitchGrid, dst.pitchGrid);
+        dst.scale = ixi::clampScale (index (src.scale, dst.scale));
     }
 
     // the output channels come from the output bus, not the buffer (it has max (in, out) channels): a mono output
@@ -105,9 +114,15 @@ void GrainBoxProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& mi
         engine.process (sL, sR, n, p);
         for (int i = 0; i < n; ++i) L[i] = 0.5f * (sL[i] + sR[i]);
     }
+    // a file with absurd values (1e30): the limiter's running sum has not the precision to hold them, and they came out at +100 dB
+    for (auto* x : { L, R }) if (x != nullptr) FloatVectorOperations::clip (x, x, -1000.0f, 1000.0f, n);
+    limiter.on.store (pLimiter->load (std::memory_order_relaxed) >= 0.5f, std::memory_order_relaxed);
+    limiter.process (L, R, n);   // after Vol, before the meters, SAMPLING and Rec WAV
+    engine.meter (L, R, n);
     model.recorder.process (L, R, n);
 
-    if (recording.load (std::memory_order_relaxed))
+    // a file goes on only at the rate of its header, or it would play at another pitch
+    if (recording.load (std::memory_order_relaxed) && exactlyEqual (recordingRate.load (std::memory_order_relaxed), currentSampleRate.load (std::memory_order_relaxed)))
     {
         const SpinLock::ScopedTryLockType lock (writerLock);
         if (lock.isLocked() && threadedWriter != nullptr)
@@ -127,9 +142,10 @@ bool GrainBoxProcessor::startRecording (File& fileOut, String& error)
     fileOut = dir.getChildFile ("grainbox_" + Time::getCurrentTime().formatted ("%Y_%m_%d_%H_%M_%S") + ".wav").getNonexistentSibling();
     std::unique_ptr<OutputStream> stream = std::make_unique<FileOutputStream> (fileOut);
     if (static_cast<FileOutputStream*> (stream.get())->failedToOpen()) { error = "Cannot write " + fileOut.getFullPathName(); return false; }
+    const double rate = currentSampleRate.load();
     WavAudioFormat wav;
     auto writer = wav.createWriterFor (stream, AudioFormatWriterOptions {}
-                                                   .withSampleRate (currentSampleRate)
+                                                   .withSampleRate (rate)
                                                    .withNumChannels (2)
                                                    .withBitsPerSample (24));
     if (writer == nullptr) { error = "Cannot create the WAV writer"; return false; }
@@ -140,6 +156,7 @@ bool GrainBoxProcessor::startRecording (File& fileOut, String& error)
     }
     recordedSamples = 0;
     recordFile = fileOut;
+    recordingRate = rate;
     recording = true;
     return true;
 }
@@ -159,7 +176,15 @@ bool GrainBoxProcessor::stopRecording()
     return false;
 }
 
-double GrainBoxProcessor::recordingSeconds() const { return (double) recordedSamples.load() / currentSampleRate; }
+double GrainBoxProcessor::recordingSeconds() const { return (double) recordedSamples.load() / recordingRate.load(); }
+
+void GrainBoxProcessor::endRecordingsOfAnotherRate()
+{
+    model.stopRecorderIfRateChanged();
+    if (! recording.load() || exactlyEqual (recordingRate.load(), currentSampleRate.load())) return;
+    const auto name = recordFile.getFileName();
+    model.notifyToast (stopRecording() ? "Rec WAV stopped: the sample rate changed. Saved: " + name : String ("Rec WAV stopped: the sample rate changed."), true);
+}
 
 // ---------------------------------------------------------------- state (ixi-juce-guide §6, TimedMessageLock.h)
 void GrainBoxProcessor::writeState (MemoryBlock& destData)
@@ -212,24 +237,42 @@ void GrainBoxProcessor::setStateInformation (const void* data, int sizeInBytes)
     const auto mm = ixi::TimedMessageLock::ifNeeded();
     if (mm == nullptr || mm->isLocked())
     {
-        { const ScopedLock sl (stateCacheLock); hasPendingState = false; pendingState.reset(); }
+        uint32 mine;
+        {   // pending while it is applied, here too: another thread that asks meanwhile must not get the old cache
+            const ScopedLock sl (stateCacheLock);
+            mine = ++stateCounter; pendingState.replaceAll (data, (size_t) sizeInBytes); hasPendingState = true;
+        }
         readState (data, sizeInBytes);
         refreshStateCache();
+        forgetPendingState (mine);
         return;
     }
-    { const ScopedLock sl (stateCacheLock); pendingState.replaceAll (data, (size_t) sizeInBytes); hasPendingState = true; }
+    { const ScopedLock sl (stateCacheLock); ++stateCounter; pendingState.replaceAll (data, (size_t) sizeInBytes); hasPendingState = true; }
     triggerAsyncUpdate();
 }
 
 void GrainBoxProcessor::handleAsyncUpdate()
 {
+    endRecordingsOfAnotherRate();
     MemoryBlock mb;
+    uint32 mine = 0;
+    bool pending = false;
     {
         const ScopedLock sl (stateCacheLock);
-        if (hasPendingState) { mb = std::move (pendingState); pendingState.reset(); hasPendingState = false; }
+        pending = hasPendingState;
+        if (pending) { mb = pendingState; mine = stateCounter; }   // a copy: until the cache is new, getState needs it
     }
-    if (mb.getSize() > 0) readState (mb.getData(), (int) mb.getSize());
-    refreshStateCache();
+    if (pending) readState (mb.getData(), (int) mb.getSize());
+    refreshStateCache();                                           // also asked for by a constructor off the message thread
+    if (pending) forgetPendingState (mine);
+}
+
+void GrainBoxProcessor::forgetPendingState (uint32 applied)      // only after refreshStateCache()
+{
+    const ScopedLock sl (stateCacheLock);
+    if (applied != stateCounter) return;                           // another state came meanwhile, with its own async update
+    hasPendingState = false;
+    pendingState.reset();
 }
 
 AudioProcessorEditor* GrainBoxProcessor::createEditor() { return new GrainBoxEditor (*this); }

@@ -61,7 +61,7 @@ Native (JUCE) port of grainBox (ixi software, 2004, SuperCollider 3).
 - **Background image** (guide §3, decision 31): one per space (Image A / B, Amount, Fit in SETTINGS; dropped on a
   half), a copy in the sessions, each image once in the plugin state; help; tests.
 
-- **Guide: 93ff5d6** (the guide commit GrainBox is up to date with, guide §1 "Stay in sync").
+- **Guide: 6383645** (the guide commit GrainBox is up to date with, guide §1 "Stay in sync").
 
 ## Where it stands (2026-12-26) and the next step
 
@@ -77,11 +77,13 @@ Native (JUCE) port of grainBox (ixi software, 2004, SuperCollider 3).
 - Checked here: engine (44.1 / 48 / 96 kHz), plugin and host tests, ASan + UBSan, TSan, the g++-11 build.
 - **For the next release's notes**: automation of **Scale** recorded in a DAW may pick another scale (16 choices now, 9 before).
 - Not done: the folding title lines are still GrainBox's own, not the template's `FoldHead` (they look and work the same).
-- On `esc-never-stops` (from `main`, not merged): Esc never stops the sound (decision 35, SYNC.md row 21), the panel and
-  full screen buttons are icons (decision 36, row 22), and the guide's new
-  `RegionEditor.h` (row 20; its "nothing selected" text does not apply: there is always an active space). To be tried by the owner.
-- On `item-menu` (from `esc-never-stops`, not merged): the right button opens the menu of the half or copies it to the other one,
-  double-click = On / Off (decision 37, rows 24 and 25). Play / Stop in the top bar (row 23) was already there. To be tried by the owner.
+- In `main` (PR #4, d2ae5cd; tried by the owner, 26 Dec 2026): Esc never stops the sound (decision 35, SYNC.md row 21), the panel
+  and full screen buttons are icons (decision 36, row 22), the right button opens the menu of the half or copies it to the other
+  one, double-click = On / Off (decision 37, rows 24 and 25), and the guide's new `RegionEditor.h` (row 20). Row 23 was already there.
+- On `guide-29-dec` (from `next`, not merged), SYNC.md rows 26 to 37: a sound inside the app (`amiu`, decision 42), the pending plugin state, the wheel over a slider, SAMPLING's race and
+  held `R`, the limiter (decision 38), a recording and the sample rate (40), the system's sound card on Linux, `concurrency` in the CI, the AU
+  signed, the macOS note in the Release, `SessionStore.h`; also NaN (39) and the top bar in narrow windows (41). Row 34 (Pitch Range) does not
+  apply.
 - `reset to default`: the owner thinks it makes little sense now that `new session` does all it does (it only keeps the boxes);
   it is a question for every app (SYNC.md, to think about), nothing decided.
 - Not run since v0.1.0: the full build (macOS, Windows, plugins, pluginval). Before a release.

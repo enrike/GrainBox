@@ -10,7 +10,6 @@ GrainBoxEditor::GrainBoxEditor (GrainBoxProcessor& p)
     : AudioProcessorEditor (p), proc (p), topBar (p), field (p.model),
       inspector (p.model, p.apvts)
 {
-    lnf.setColour (PopupMenu::headerTextColourId, ixi::ui::muted);   // the title of the right-click menu (JUCE's is white)
     setLookAndFeel (&lnf);
     addAndMakeVisible (topBar);
     addAndMakeVisible (field);
@@ -45,6 +44,7 @@ GrainBoxEditor::GrainBoxEditor (GrainBoxProcessor& p)
         h = jmin (h, (int) d->userBounds.getHeight() - 60);
     }
     setSize (jmax (860, w), jmax (560, h));
+    ixi::ui::wheelOnlyScrolls (*this);   // the wheel over a slider scrolls the panel (guide §3)
     startTimerHz (15);
 }
 
@@ -185,6 +185,7 @@ void GrainBoxEditor::timerCallback()
 bool GrainBoxEditor::keyStateChanged (bool)
 {
     if (spaceDown && ! isKeyReallyDown (' ')) spaceDown = false;
+    if (rDown && ! isKeyReallyDown ('r')) rDown = false;
     // V / F11 held repeat: ignored until released, or full screen would go in and out (guide §3)
     if (fullKeyDown && ! isKeyReallyDown ('v') && ! KeyPress::isKeyCurrentlyDown ('V') && ! KeyPress::isKeyCurrentlyDown (KeyPress::F11Key)
         #if JUCE_LINUX || JUCE_BSD
@@ -207,6 +208,7 @@ bool GrainBoxEditor::keyPressed (const KeyPress& k)
         escDown = true;
         const bool inText = dynamic_cast<TextEditor*> (Component::getCurrentlyFocusedComponent()) != nullptr;
         if (field.cancelDrag()) {}
+        else if (ModifierKeys::getCurrentModifiersRealtime().isAnyMouseButtonDown()) return true;   // a control in use (guide §3)
         else if (help.isVisible()) help.setVisible (false);
         else if (inText) {}                          // only out of it, below
         else if (fullScreen) setFullScreen (false);
@@ -255,7 +257,7 @@ bool GrainBoxEditor::keyPressed (const KeyPress& k)
         case 'h': case '?': help.setVisible (true); help.toFront (false); return true;
         case 'g': toggleGuides(); return true;
         case 'v': toggleFullScreenKey(); return true;
-        case 'r': model.toggleRecorder(); return true;
+        case 'r': if (! rDown) { rDown = true; model.toggleRecorder(); } return true;   // auto-repeat does not start and stop again
         default: break;
     }
     return false;

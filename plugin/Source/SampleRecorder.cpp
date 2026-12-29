@@ -124,7 +124,9 @@ void SampleRecorder::process (const float* outL, const float* outR, int n)
                 }
                 const float* rest[2] = { s0 + startAt, s1 + startAt };
                 write (rest, m - startAt);
-                state.store ((int) State::Recording, std::memory_order_release);
+                // not a plain store: after a stop() in the middle of this block it would say Recording for ever (guide §6)
+                int waiting = (int) State::Waiting;
+                state.compare_exchange_strong (waiting, (int) State::Recording);
             }
         }
     }
@@ -135,6 +137,7 @@ void SampleRecorder::write (const float* const* chans, int n)
     if (n <= 0 || full.load (std::memory_order_relaxed)) return;
     const SpinLock::ScopedTryLockType lock (writerLock);
     if (! lock.isLocked() || writer == nullptr) return;
+    if (! exactlyEqual (fileRate.load (std::memory_order_relaxed), sampleRate.load (std::memory_order_relaxed))) return;   // it would play at another pitch
     // stop exactly at the limit
     const auto maxFrames = (int64) (kRecMaxSeconds * sampleRate.load (std::memory_order_relaxed));
     const int m = (int) std::min<int64> (n, maxFrames - framesWritten.load (std::memory_order_relaxed));
@@ -157,9 +160,10 @@ bool SampleRecorder::start (const File& file, String& error)
     const auto src = (RecSource) jlimit (0, kNumRecSources - 1, source.load());
     const int nch = sourceIsStereo (src) ? 2 : 1;
     // 32-bit float: GrainBox's output can go above 0 dBFS (master up to +6 dB), nothing is clipped
+    const double rate = sampleRate.load();
     WavAudioFormat wav;
     auto w = wav.createWriterFor (stream, AudioFormatWriterOptions{}
-                                              .withSampleRate (sampleRate.load())
+                                              .withSampleRate (rate)
                                               .withNumChannels (nch)
                                               .withBitsPerSample (32)
                                               .withSampleFormat (AudioFormatWriterOptions::SampleFormat::floatingPoint));
@@ -170,6 +174,7 @@ bool SampleRecorder::start (const File& file, String& error)
         writer = std::move (tw);
     }
     currentFile = file;
+    fileRate = rate;
     framesWritten = 0;
     full = false;
     recSource = (int) src;

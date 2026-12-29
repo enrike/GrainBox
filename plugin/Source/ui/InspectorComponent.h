@@ -89,7 +89,10 @@ public:
     juce::Slider recThreshold { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };
     juce::Slider recGain { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };
     ixi::ui::StyledButton bgBtn[NUM_SPACES];
+    ixi::ui::Badge limiterBadge;       // how much it turns down, while it does
+    ixi::ui::SegmentedToggle& limiterToggle() { return limiterRow.seg; }
     ixi::ui::SegmentedToggle& onToggle() { return onRow.seg; }
+    juce::ComboBox& recSourceBoxForTests() { return recSourceBox; }
 
 private:
     void selectionChanged() override { syncFromModel(); }
@@ -102,6 +105,7 @@ private:
     void rebuildSampleList();
     void rebuildSessions();
     void syncRecorder();
+    void enableMenu (juce::ComboBox&, bool on);
     void openColourPicker (int space);
     void syncRegion();
     void regionGesture (bool begin);
@@ -152,6 +156,10 @@ private:
     Txt amountVal { ixi::ui::mono (10.0f), ixi::ui::slate700, juce::Justification::centredRight };
     Btn guidesBtn { "Hide Guides (G)", Btn::normal(), 11.0f };
     ToggleRow marksRow { juce::Colour (0xff2563eb) };
+    ToggleRow limiterRow { juce::Colour (0xff059669) };   // it is about the sound, as On
+    float shownReduction = 0;
+    double shownReductionAt = 0;
+    bool limiterWorks() const { return shownReduction <= -0.1f; }
 
     std::vector<juce::Rectangle<int>> cards;
     std::vector<std::pair<int, int>> separators;   // card index, y
