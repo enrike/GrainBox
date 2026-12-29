@@ -1524,6 +1524,15 @@ struct Runner : private Timer
                        "the panel says how much the limiter takes off: " + said + " (" + String (-Decibels::gainToDecibels (off), 1) + " dB)");
                 check (insp.limiterBadge.getRight() < insp.limiterToggle().getX(), "and it does not touch the switch");
                 snapshot ("limiter@2x.png", 2.0f);
+                m.setPlaying (false);                     // in silence it still recovers, but it turns nothing down (SYNC row 39)
+                peakOf (40);
+                insp.tick();
+                Thread::sleep (1050);
+                peakOf (4);
+                insp.tick();
+                check (m.isLimiterOn() && ! insp.limiterBadge.isVisible(), "stopped after many peaks: the label goes off at once");
+                m.setPlaying (true);
+                peakOf (100);
                 m.setParam ("limiter", 0.0f);
                 peakOf (400);                             // it gives the volume back
                 insp.tick();
