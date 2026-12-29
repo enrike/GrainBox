@@ -105,7 +105,6 @@ private:
     void rebuildSampleList();
     void rebuildSessions();
     void syncRecorder();
-    void enableMenu (juce::ComboBox&, bool on);
     void openColourPicker (int space);
     void syncRegion();
     void regionGesture (bool begin);

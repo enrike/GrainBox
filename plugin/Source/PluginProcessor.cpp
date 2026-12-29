@@ -114,8 +114,6 @@ void GrainBoxProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& mi
         engine.process (sL, sR, n, p);
         for (int i = 0; i < n; ++i) L[i] = 0.5f * (sL[i] + sR[i]);
     }
-    // a file with absurd values (1e30): the limiter's running sum has not the precision to hold them, and they came out at +100 dB
-    for (auto* x : { L, R }) if (x != nullptr) FloatVectorOperations::clip (x, x, -1000.0f, 1000.0f, n);
     limiter.on.store (pLimiter->load (std::memory_order_relaxed) >= 0.5f, std::memory_order_relaxed);
     limiter.process (L, R, n);   // after Vol, before the meters, SAMPLING and Rec WAV
     engine.meter (L, R, n);
