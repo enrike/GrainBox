@@ -207,6 +207,13 @@ the choice made here is marked *(chosen in the session)*, so the owner can chang
   `plugin/Resources/amiu.aif`, as binary data. The first time (no saved state; a new plugin instance) it is in both spaces, stopped. A sample
   like any other: once deleted it does not come back, and a state from before does not get it. Sessions write it as `builtin:amiu`. Both spaces
   have a sound from the start, so the first one loaded goes only to the space chosen (it used to go to both).
+- **(43) Cards that move, and all of them fold** (guide §3; owner, 29 Dec 2026, for every app), `ixi/ui/CardStack.h`: a small bar at the top centre of
+  each card drags it, a double-click on it folds the card, Esc cancels the drag. SPACE folds too: closed, its badge says the space and its sound
+  ("B · amiu"). The order (`cardOrder`, only when it is not the app's) and `openSpace` are in the plugin state, not in the sessions. `reset to default`
+  brings back the order and what is open the first time (before, it did not touch the folds: decision 30); `new session` leaves the panel as it is.
+- **(44) Save with sounds** (guide §5; owner, 1 Jan 2027, for every app), `ixi/session/SessionPackage.h`: one `<name>.ixisession` with the session, the
+  sounds and the images. `builtin:amiu` stays a link: it is in the app. A sound is looked for by its name only when its file is not there: recordings are
+  called rec-001.wav in every computer, and a session from another one would have played the rec-001 of this one.
 - **Errors in red, 5 s** (guide's `Toast.h`): every message says whether it is an error (`Model::notifyToast (text, isError)`,
   `SessionStore::messageIsError`). Files not loaded are listed with the reason.
 - **Sliders pixel by pixel** (guide §3): SAMPLING Gain and Start at and the image's Amount have no step; the numbers next

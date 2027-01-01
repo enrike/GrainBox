@@ -71,6 +71,14 @@ target_include_directories(GrainBox PRIVATE plugin/Source)
 juce_add_binary_data(GrainBoxAssets SOURCES plugin/Resources/ixi_logo.png plugin/Resources/amiu.aif
     "presets/1 Calm.json" "presets/2 Rhythm.json" "presets/3 Melody.json" "presets/4 Extreme.json")
 
+# scripts/asan-build.sh: JUCE's FLAC decoder shifts negative values left (harmless), and the sounds of an .ixisession are FLAC:
+# only that file goes without UBSan's shift check (guide, asan-build.sh)
+if(CMAKE_CXX_FLAGS MATCHES "-fsanitize=[^ ]*undefined")
+    get_target_property(GRAINBOX_JUCE_FORMATS juce::juce_audio_formats INTERFACE_SOURCES)
+    list(FILTER GRAINBOX_JUCE_FORMATS INCLUDE REGEX "juce_audio_formats\\.cpp$")
+    set_source_files_properties(${GRAINBOX_JUCE_FORMATS} PROPERTIES COMPILE_OPTIONS -fno-sanitize=shift)
+endif()
+
 set(GRAINBOX_DEFINITIONS
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0

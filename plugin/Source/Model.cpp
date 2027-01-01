@@ -683,6 +683,8 @@ void Model::onFilesLoaded (std::vector<std::unique_ptr<SampleItem>> items, LoadK
 SampleItem* Model::findSample (const SampleRef& ref)
 {
     for (auto& s : library) if (ref.path.isNotEmpty() && s->path == ref.path) return s.get();
+    // by its name only when the file is not there: another computer's rec-001.wav is not this one's
+    if (File::isAbsolutePath (ref.path) && File (ref.path).existsAsFile()) return nullptr;
     for (auto& s : library)
         if (ref.name.isNotEmpty() && (fileNameOf (*s).equalsIgnoreCase (ref.name) || s->name.equalsIgnoreCase (ref.name)))
             return s.get();
@@ -1230,6 +1232,8 @@ void Model::defaultSettings()
 void Model::resetToDefault()
 {
     defaultSettings();
+    cardOpen = CARDS_OPEN_AT_FIRST;   // the panel too; `new session` leaves it as it is (guide §3)
+    cardOrder.clear();
     notifySettings();
     notifySpaces();
     notifyToast ("Reset to default: every setting (boxes, samples and sessions kept).");
@@ -1241,9 +1245,11 @@ ValueTree Model::toValueTree() const
     ValueTree v ("MODEL");
     v.setProperty ("recSource", kRecSourceIds[(int) recSource()], nullptr);
     v.setProperty ("recThreshold", recThresholdDb(), nullptr);
+    v.setProperty ("openSpace", cardOpen[FoldSpace], nullptr);
     v.setProperty ("openSampling", cardOpen[FoldSampling], nullptr);
     v.setProperty ("openSessions", cardOpen[FoldSessions], nullptr);
     v.setProperty ("openSettings", cardOpen[FoldSettings], nullptr);
+    if (! cardOrder.isEmpty()) v.setProperty ("cardOrder", cardOrder.joinIntoString (","), nullptr);
     for (int i = 0; i < kNumRecSources; ++i)
         v.setProperty ("recGain_" + String (kRecSourceIds[i]), recGainDb ((RecSource) i), nullptr);
     v.setProperty ("session", JSON::toString (toSessionJson(), true), nullptr);
@@ -1283,9 +1289,11 @@ void Model::fromValueTree (const ValueTree& state)
         for (int i = 0; i < kNumRecSources; ++i) if (id == kRecSourceIds[i]) recorder.source = i;
     }
     recorder.thresholdDb = jlimit (kRecThresholdOff, 0.0f, (float) (double) v.getProperty ("recThreshold", kRecThresholdOff));
+    cardOpen[FoldSpace] = (bool) v.getProperty ("openSpace", true);
     cardOpen[FoldSampling] = (bool) v.getProperty ("openSampling", false);
     cardOpen[FoldSessions] = (bool) v.getProperty ("openSessions", false);
     cardOpen[FoldSettings] = (bool) v.getProperty ("openSettings", true);
+    cardOrder = StringArray::fromTokens (v["cardOrder"].toString(), ",", "");
     for (int i = 0; i < kNumRecSources; ++i)
         recorder.gainDb[i] = jlimit (kRecGainMinDb, kRecGainMaxDb,
                                      (float) (double) v.getProperty ("recGain_" + String (kRecSourceIds[i]), defaultRecGainDb (i)));

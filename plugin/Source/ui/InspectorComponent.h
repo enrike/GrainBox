@@ -1,4 +1,4 @@
-// GrainBox — right panel in cards: SPACE, SAMPLING, SESSIONS, SETTINGS; the last three fold (docs/DESIGN.md §5, guide §3).
+// GrainBox — right panel in cards: SPACE, SAMPLING, SESSIONS, SETTINGS; the user moves and folds them (docs/DESIGN.md §5, guide §3).
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
@@ -6,6 +6,7 @@
 #include "../Model.h"
 #include "../ixi/look/IxiUiKit.h"
 #include "../ixi/session/SessionRow.h"
+#include "../ixi/ui/CardStack.h"
 #include "../ixi/ui/RegionEditor.h"
 
 namespace grainbox
@@ -64,9 +65,14 @@ public:
     // cards that fold (guide §3): a click on the title line
     void setCardOpen (int card, bool open);
     bool isCardOpen (int card) const { return model.cardOpen[(size_t) card]; }
-    juce::Rectangle<int> foldLine (int card) const { return foldLines[(size_t) card]; }
+    /** The card's title line: the whole of it is the click target. */
+    juce::Rectangle<int> foldLine (int card) const { return cards.getBounds (kCardNames[card]).withHeight (ixi::ui::FoldHead::kClosed); }
+    bool cancelCardDrag() { return cards.cancelDrag(); }
+    ixi::ui::CardStack& getCards() { return cards; }   // for the tests
+    static constexpr const char* kCardNames[] = { "space", "sampling", "sessions", "settings" };   // in the saved state: they never change
     void mouseUp (const juce::MouseEvent&) override;
     void mouseMove (const juce::MouseEvent&) override;
+    juce::String spaceBadgeText() const { return spaceBadge.getText(); }
     juce::String sessionsBadgeText() const { return sessionsBadge.getText(); }
     bool sessionsBadgeShown() const { return sessionsBadge.isVisible(); }
     bool samplingControlsShown() const { return recSourceBox.isVisible(); }
@@ -78,6 +84,7 @@ public:
     ixi::ui::SegmentedToggle imageFit { "Stretch", "Crop", ixi::ui::slate800 };
 
     void paint (juce::Graphics&) override;
+    void paintOverChildren (juce::Graphics&) override;
     void resized() override;
 
     // for the tests
@@ -147,7 +154,6 @@ private:
     // SESSIONS, SETTINGS
     ixi::ui::Heading sessionsHead { "Sessions" }, settingsHead { "Settings" };
     ixi::ui::Badge sessionsBadge;
-    std::array<juce::Rectangle<int>, Model::NumFoldCards> foldLines;
     std::array<bool, Model::NumFoldCards> laidOutOpen {};
     bool laidOutImage = false;   // the Amount and Fit rows show with an image
     void relayoutIfFoldsChanged();
@@ -160,8 +166,18 @@ private:
     double shownReductionAt = 0;
     bool limiterWorks() const { return shownReduction <= -0.1f; }
 
-    std::vector<juce::Rectangle<int>> cards;
-    std::vector<std::pair<int, int>> separators;   // card index, y
+    // each places its card in a column that starts at its corner, and returns its bottom
+    int layOutSpace (juce::Rectangle<int>);
+    int layOutSampling (juce::Rectangle<int>);
+    int layOutSessions (juce::Rectangle<int>);
+    int layOutSettings (juce::Rectangle<int>);
+    void foldHead (juce::Rectangle<int> card, ixi::ui::Heading&, ixi::ui::Badge*);
+    void labelled (juce::Rectangle<int> card, int& y, Txt&, juce::Component&, juce::Component* value, int labelWidth, int valueWidth, int height);
+    void separator (int& y) { cards.separator (y + 6); y += 11; }
+    void syncSpaceBadge();
+
+    ixi::ui::CardStack cards { *this };
+    bool laidOut = false;
     int contentHeight = 900;
 };
 

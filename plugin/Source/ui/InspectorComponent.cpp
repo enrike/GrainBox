@@ -220,7 +220,7 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     resetBtn.setTooltip ("Back to the default settings (keeps the samples and the session list)");
     resetBtn.onConfirm = [this] { model.resetToDefault(); };
     // the title lines fold their cards: their parts let the click through to the panel
-    for (Component* c : std::initializer_list<Component*> { &samplingHead, &recBadge, &recMeter, &sessionsHead, &sessionsBadge, &settingsHead })
+    for (Component* c : std::initializer_list<Component*> { &spaceHead, &spaceBadge, &samplingHead, &recBadge, &recMeter, &sessionsHead, &sessionsBadge, &settingsHead })
         c->setInterceptsMouseClicks (false, false);
     sessionRow.onSelect = [this] (int i) { const auto msg = model.selectSession (i); model.notifyToast (msg, model.store.messageIsError); };
     sessionRow.onRemove = [this] (int i) { const auto msg = model.store.remove (i); model.notifyToast (msg, model.store.messageIsError); rebuildSessions(); };
@@ -262,6 +262,26 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     addChildComponent (limiterBadge);
     if (model.takeLimiterDb != nullptr) model.takeLimiterDb();   // what it did before the window was open says nothing
     limiterBadge.setTooltip ("The limiter is working: this is how much it turns the output down. Lower Vol, or the Yellow boxes, and it goes");
+
+    // ---------------- the cards, in the order of the app; the user moves and folds them (guide §3, "Cards that move")
+    cards.add (kCardNames[Model::FoldSpace], { &spaceLbl, &spaceSeg, &onRow.name, &onRow.seg, &sampleLbl, &sampleBox, &loadBtn, &deleteSampleBtn, &deleteAllBtn,
+                                               &region, &pitchLbl, &gridLbl, &gridBox, &scaleBox }, [this] (Rectangle<int> c) { return layOutSpace (c); });
+    cards.add (kCardNames[Model::FoldSampling], { &recSourceLbl, &recSourceBox, &recGainLbl, &recGain, &recGainVal, &recStartLbl, &recThreshold, &recStartVal, &recBtn },
+               [this] (Rectangle<int> c) { return layOutSampling (c); });
+    cards.add (kCardNames[Model::FoldSessions], { &sessionRow }, [this] (Rectangle<int> c) { return layOutSessions (c); });
+    cards.add (kCardNames[Model::FoldSettings], { &bgLbl, &bgBtn[0], &bgBtn[1], &guidesBtn, &imageLbl, &imageBtn, &imageX, &amountLbl, &imageAmount, &amountVal, &fitLbl, &imageFit,
+                                                  &marksRow.name, &marksRow.seg, &limiterRow.name, &limiterRow.seg, &limiterBadge, &resetBtn },
+               [this] (Rectangle<int> c) { return layOutSettings (c); });
+    cards.onHeight = [this]
+    {
+        model.cardOrder = cards.getOrder();   // before the layout, which puts the model's
+        resized();
+        if (onHeightChanged) onHeightChanged();
+    };
+    cards.onFold = [this] (const String& name)
+    {
+        for (int c = 0; c < Model::NumFoldCards; ++c) if (name == kCardNames[c]) { setCardOpen (c, ! isCardOpen (c)); return; }
+    };
 
     model.addListener (this);
     rebuildSampleList();
@@ -316,14 +336,16 @@ void InspectorContent::rebuildSessions()
     if (t.length() > 26) t = t.substring (0, 25) + String::fromUTF8 ("\xe2\x80\xa6");
     sessionsBadge.set (t, sel >= 0 ? Badge::Tone::info : Badge::Tone::neutral, false);
     sessionsBadge.setVisible (! isCardOpen (Model::FoldSessions));
-    if (! cards.empty()) resized();   // the badge's width
+    if (laidOut) resized();   // the badge's width
     relayoutIfFoldsChanged();
 }
 
 void InspectorContent::relayoutIfFoldsChanged()
 {
     // the plugin state was restored (or the host loaded a project): the cards as they were left
-    if (laidOutOpen == model.cardOpen || cards.empty()) return;
+    if (! laidOut) return;
+    cards.setOrder (model.cardOrder);   // lays out if it is another
+    if (laidOutOpen == model.cardOpen) return;
     sessionsBadge.setVisible (! isCardOpen (Model::FoldSessions));
     resized();
     if (onHeightChanged) onHeightChanged();
@@ -342,14 +364,31 @@ void InspectorContent::mouseUp (const MouseEvent& e)
 {
     if (e.mouseWasDraggedSinceMouseDown()) return;
     for (int c = 0; c < Model::NumFoldCards; ++c)
-        if (foldLines[(size_t) c].contains (e.getPosition())) { setCardOpen (c, ! isCardOpen (c)); return; }
+        if (foldLine (c).contains (e.getPosition())) { setCardOpen (c, ! isCardOpen (c)); return; }
 }
 
 void InspectorContent::mouseMove (const MouseEvent& e)
 {
     bool over = false;
-    for (auto& r : foldLines) over |= r.contains (e.getPosition());
+    for (int c = 0; c < Model::NumFoldCards; ++c) over |= foldLine (c).contains (e.getPosition());
     setMouseCursor (over ? MouseCursor::PointingHandCursor : MouseCursor::NormalCursor);
+}
+
+void InspectorContent::syncSpaceBadge()
+{
+    // closed, the title line says which sound it plays too (guide §3)
+    const int s = model.activeSpace;
+    const bool on = model.isSpaceOn (s);
+    String t = "SPACE " + String (kSpaceNames[s]) + (on ? "" : " OFF");
+    if (! isCardOpen (Model::FoldSpace))
+    {
+        const auto name = model.spaceSampleName (s);
+        t = (on ? String (kSpaceNames[s]) : String (kSpaceNames[s]) + " OFF") + u8 (" \xc2\xb7 ") + (name.isEmpty() ? String ("no sound") : name);
+        if (t.length() > 30) t = t.substring (0, 29) + u8 (IXI_ELLIPSIS);
+    }
+    spaceBadge.set (t, on ? Badge::Tone::info : Badge::Tone::neutral, isCardOpen (Model::FoldSpace));
+    if (const int bw = spaceBadge.getIdealWidth(); bw != spaceBadge.getWidth() && laidOut)   // "SPACE B OFF" is wider
+        spaceBadge.setBounds (spaceBadge.getRight() - bw, spaceBadge.getY(), bw, spaceBadge.getHeight());
 }
 
 void InspectorContent::syncFromModel()
@@ -359,10 +398,6 @@ void InspectorContent::syncFromModel()
     const int s = model.activeSpace;
     const bool on = model.isSpaceOn (s);
     spaceSeg.setSelected (s);
-    spaceBadge.set ("SPACE " + String (kSpaceNames[s]) + (on ? "" : " OFF"), on ? Badge::Tone::info : Badge::Tone::neutral);
-    if (const int bw = spaceBadge.getIdealWidth(); bw != spaceBadge.getWidth() && ! cards.empty())   // "SPACE B OFF" is wider
-        spaceBadge.setBounds (spaceBadge.getRight() - bw, spaceBadge.getY(), bw, spaceBadge.getHeight());
-    spaceBadge.setTooltip (s == 0 ? "The left half of the field" : "The right half of the field");
     onRow.seg.setState (on);
     {
         // the active space's image rows (decision 31)
@@ -383,6 +418,7 @@ void InspectorContent::syncFromModel()
     else sampleBox.setSelectedId (0, dontSendNotification);
     if (sampleIdx < 0 && model.pending[(size_t) s]) sampleBox.setText (model.spaceSampleName (s), dontSendNotification);
     else if (sampleIdx < 0 && ! model.library.empty()) sampleBox.setText ("(none)", dontSendNotification);
+    syncSpaceBadge();
     deleteSampleBtn.setEnabled (sampleIdx >= 0);
     deleteAllBtn.setEnabled (! model.library.empty());
     syncRegion();
@@ -479,7 +515,7 @@ void InspectorContent::tick()
             recBtn.setButtonText (u8 ("\xe2\x97\x8f Sample (R)"));
         }
         const int bw = recBadge.getIdealWidth();
-        if (recBadge.getWidth() != bw && ! cards.empty())
+        if (recBadge.getWidth() != bw && laidOut)
             recBadge.setBounds (recBadge.getRight() - bw, recBadge.getY(), bw, recBadge.getHeight());
         // On / Off, the grid and the region can change from the host (automation): keep the card in step
         const int s = model.activeSpace;
@@ -492,14 +528,12 @@ void InspectorContent::tick()
 
 void InspectorContent::paint (Graphics& g)
 {
-    for (auto& c : cards) paintCard (g, c);
-    for (auto& [ci, y] : separators) if (ci < (int) cards.size()) paintSeparator (g, cards[(size_t) ci], y);
+    cards.paint (g);
     // the fold triangles (8 px) before the titles: closed points right, open points down
     g.setColour (muted);
     for (int c = 0; c < Model::NumFoldCards; ++c)
     {
-        const auto line = foldLines[(size_t) c];
-        if (line.isEmpty()) continue;
+        const auto line = foldLine (c);
         const float x = (float) line.getX() + 10.0f, cy = (float) line.getCentreY();   // the cards' inner margin
         Path p;
         if (isCardOpen (c)) p.addTriangle (x, cy - 2.5f, x + 8.0f, cy - 2.5f, x + 4.0f, cy + 3.0f);
@@ -508,196 +542,159 @@ void InspectorContent::paint (Graphics& g)
     }
 }
 
-void InspectorContent::resized()
-{
-    const int W = getWidth();
-    laidOutOpen = model.cardOpen;
-    cards.clear();
-    separators.clear();
-    constexpr int cardGap = 6, cardPad = 8, btnH = 24, rowH = 24;
-    int y = cardGap;
-    const int x0 = 8, cw = W - 16, ix = x0 + 10, iw = cw - 20;
-    auto sep = [&] { y += 6; separators.push_back ({ (int) cards.size(), y }); y += 5; };
-    auto head = [&] (Heading& h, Badge* b)
-    {
-        h.setBounds (ix, y, h.getIdealWidth(), 14);
-        if (b != nullptr) { const int bw = b->getIdealWidth(); b->setBounds (ix + iw - bw, y - 1, bw, 16); }
-        y += 14 + 6;
-    };
-    auto row = [&] (ToggleRow& r)
-    {
-        r.name.setBounds (ix, y + 2, iw - 84, 20);
-        r.seg.setBounds (ix + iw - 76, y + 2, 76, 20);
-        y += rowH;
-    };
-    auto labelled = [&] (Txt& lbl, Component& c, Component* value, int lw, int vw, int h)
-    {
-        lbl.setBounds (ix, y, lw, h);
-        if (value != nullptr) value->setBounds (ix + iw - vw, y, vw, h);
-        c.setBounds (ix + lw + 6, y, iw - lw - 6 - (value != nullptr ? vw + 6 : 0), h);
-        y += h;
-    };
+void InspectorContent::paintOverChildren (Graphics& g) { cards.paintOver (g); }
 
-    // ---- SPACE
-    int top = y;
-    y += cardPad;
-    head (spaceHead, &spaceBadge);
-    {
-        spaceLbl.setBounds (ix, y + 2, 44, 20);
-        spaceSeg.setBounds (ix + 50, y + 2, 76, 20);
-        onRow.name.setBounds (ix + 140, y + 2, iw - 140 - 84, 20);
-        onRow.seg.setBounds (ix + iw - 76, y + 2, 76, 20);
-        y += rowH;
-    }
-    sep();
-    labelled (sampleLbl, sampleBox, nullptr, 44, 0, 24);
+// ---------------------------------------------------------------- layout (px: guide §3 "Side panel measures")
+static constexpr int CARD_PAD = 8, SIDE_PAD = 10, TITLE_H = 14, TITLE_GAP = 6, BTN_H = 24, ROW_H = 24;
+static constexpr int TRIANGLE = 12;   // it (8 px) and its gap before the title
+static constexpr int BODY = CARD_PAD + TITLE_H + TITLE_GAP;
+
+static void showAll (std::initializer_list<Component*> cs, bool on) { for (auto* c : cs) c->setVisible (on); }   // or a menu of a closed card keeps the keyboard
+
+void InspectorContent::foldHead (Rectangle<int> card, Heading& h, Badge* b)
+{
+    const int ix = card.getX() + SIDE_PAD, iw = card.getWidth() - 2 * SIDE_PAD, y = card.getY() + CARD_PAD;
+    h.setBounds (ix + TRIANGLE, y, h.getIdealWidth(), TITLE_H);
+    if (b == nullptr) return;
+    const int bw = std::min (iw - TRIANGLE - h.getIdealWidth() - 8, b->getIdealWidth());
+    b->setBounds (ix + iw - bw, y - 1, bw, 16);
+}
+
+void InspectorContent::labelled (Rectangle<int> card, int& y, Txt& lbl, Component& c, Component* value, int lw, int vw, int h)
+{
+    const int ix = card.getX() + SIDE_PAD, iw = card.getWidth() - 2 * SIDE_PAD;
+    lbl.setBounds (ix, y, lw, h);
+    if (value != nullptr) value->setBounds (ix + iw - vw, y, vw, h);
+    c.setBounds (ix + lw + 6, y, iw - lw - 6 - (value != nullptr ? vw + 6 : 0), h);
+    y += h;
+}
+
+int InspectorContent::layOutSpace (Rectangle<int> card)
+{
+    const int ix = card.getX() + SIDE_PAD, iw = card.getWidth() - 2 * SIDE_PAD;
+    int y = card.getY() + BODY;
+    syncSpaceBadge();
+    foldHead (card, spaceHead, &spaceBadge);
+    showAll ({ &spaceLbl, &spaceSeg, &onRow.name, &onRow.seg, &sampleLbl, &sampleBox, &loadBtn, &deleteSampleBtn, &deleteAllBtn, &region, &pitchLbl, &gridLbl, &gridBox, &scaleBox },
+             isCardOpen (Model::FoldSpace));
+    spaceLbl.setBounds (ix, y + 2, 44, 20);
+    spaceSeg.setBounds (ix + 50, y + 2, 76, 20);
+    onRow.name.setBounds (ix + 140, y + 2, iw - 140 - 84, 20);
+    onRow.seg.setBounds (ix + iw - 76, y + 2, 76, 20);
+    y += ROW_H;
+    separator (y);
+    labelled (card, y, sampleLbl, sampleBox, nullptr, 44, 0, 24);
     y += 5;
     {
-        auto r = Rectangle<int> (ix, y, iw, btnH);
+        auto r = Rectangle<int> (ix, y, iw, BTN_H);
         const int small = (iw - 12) / 4;
         deleteAllBtn.setBounds (r.removeFromRight (small));
         r.removeFromRight (6);
         deleteSampleBtn.setBounds (r.removeFromRight (small));
         r.removeFromRight (6);
         loadBtn.setBounds (r);
-        y += btnH;
+        y += BTN_H;
     }
-    sep();
+    separator (y);
     region.setBounds (ix, y, iw, ixi::ui::RegionSection::kHeight);
     y += ixi::ui::RegionSection::kHeight;
     // the pitch grid of the active space (decision 23): its own part of the card, under a line and a title
-    sep();
+    separator (y);
     pitchLbl.setBounds (ix, y, iw, 16);
     y += 18;
-    {
-        // the Grid row as the other apps: label, grid menu (92 px), scale menu (the rest)
-        auto r = Rectangle<int> (ix, y, iw, 22);
-        gridLbl.setBounds (r.removeFromLeft (gridLbl.getIdealWidth()));
-        r.removeFromLeft (6);
-        gridBox.setBounds (r.removeFromLeft (92));
-        r.removeFromLeft (6);
-        scaleBox.setBounds (r);
-        y += 22 + cardPad;
-    }
-    cards.push_back ({ x0, top, cw, y - top });
-    y += cardGap;
+    // the Grid row as the other apps: label, grid menu (92 px), scale menu (the rest)
+    auto r = Rectangle<int> (ix, y, iw, 22);
+    gridLbl.setBounds (r.removeFromLeft (gridLbl.getIdealWidth()));
+    r.removeFromLeft (6);
+    gridBox.setBounds (r.removeFromLeft (92));
+    r.removeFromLeft (6);
+    scaleBox.setBounds (r);
+    return y + 22 + CARD_PAD;
+}
 
-    // a folding card's title line (guide §3): the whole line is the click target; closed, only that line is left
-    constexpr int tri = 12;   // the triangle (8 px) and its gap before the title
-    auto foldHead = [&] (int card, Heading& h)
-    {
-        foldLines[(size_t) card] = { x0, y - cardPad, cw, 14 + 2 * cardPad };
-        h.setBounds (ix + tri, y, h.getIdealWidth(), 14);
-    };
-    auto showAll = [] (std::initializer_list<Component*> cs, bool on) { for (auto* c : cs) c->setVisible (on); };
-
-    // ---- SAMPLING (folds; the meter and the badge stay on its title line)
-    top = y;
-    y += cardPad;
-    {
-        foldHead (Model::FoldSampling, samplingHead);
-        const int bw = recBadge.getIdealWidth();
-        recBadge.setBounds (ix + iw - bw, y - 1, bw, 16);
-        const int titleW = tri + samplingHead.getIdealWidth() + 8;
-        const int slotW = (int) std::ceil (textWidth (mono (9.0f), u8 ("\xe2\x97\x8f REC 0:00.0"))) + 14;
-        recMeter.setBounds (ix + titleW, y + 2, iw - titleW - slotW - 8, 10);
-        y += 14;
-    }
-    const bool samplingOpen = isCardOpen (Model::FoldSampling);
-    showAll ({ &recSourceLbl, &recSourceBox, &recGainLbl, &recGain, &recGainVal, &recStartLbl, &recThreshold, &recStartVal, &recBtn }, samplingOpen);
-    if (samplingOpen)
-    {
-        y += 6;
-        labelled (recSourceLbl, recSourceBox, nullptr, 52, 0, 22);
-        y += 6;
-        labelled (recGainLbl, recGain, &recGainVal, 52, 50, 20);
-        y += 1;   // sliders in a row are closer (guide §3 "Side panel measures")
-        labelled (recStartLbl, recThreshold, &recStartVal, 52, 50, 20);
-        y += 6;
-        recBtn.setBounds (ix, y, iw, 26);
-        y += 26;
-    }
-    y += cardPad;
-    cards.push_back ({ x0, top, cw, y - top });
-    y += cardGap;
-
-    // ---- SESSIONS (folds; closed, a badge with the session's name)
-    top = y;
-    y += cardPad;
-    foldHead (Model::FoldSessions, sessionsHead);
-    {
-        const int bw = std::min (iw - tri - sessionsHead.getIdealWidth() - 8, sessionsBadge.getIdealWidth());
-        sessionsBadge.setBounds (ix + iw - bw, y - 1, bw, 16);
-        y += 14;
-    }
-    sessionRow.setVisible (isCardOpen (Model::FoldSessions));
-    if (isCardOpen (Model::FoldSessions))
-    {
-        y += 6;
-        sessionRow.setBounds (ix, y, iw, ixi::SessionRow::idealHeight);
-        y += ixi::SessionRow::idealHeight;
-    }
-    y += cardPad;
-    cards.push_back ({ x0, top, cw, y - top });
-    y += cardGap;
-
-    // ---- SETTINGS (folds; no badge: GrainBox's pitch grids are in the SPACE card, decision 23)
-    top = y;
-    y += cardPad;
-    foldHead (Model::FoldSettings, settingsHead);
-    y += 14;
-    const bool settingsOpen = isCardOpen (Model::FoldSettings);
-    showAll ({ &bgLbl, &bgBtn[0], &bgBtn[1], &guidesBtn, &marksRow.name, &marksRow.seg, &limiterRow.name, &limiterRow.seg, &resetBtn, &imageLbl, &imageBtn }, settingsOpen);
-    if (! settingsOpen)
-        for (auto* c : std::initializer_list<Component*> { &imageX, &amountLbl, &imageAmount, &amountVal, &fitLbl, &imageFit }) c->setVisible (false);
-    if (settingsOpen)
-    {
+int InspectorContent::layOutSampling (Rectangle<int> card)   // the meter and the badge stay on its title line
+{
+    const int ix = card.getX() + SIDE_PAD, iw = card.getWidth() - 2 * SIDE_PAD;
+    int y = card.getY() + BODY;
+    foldHead (card, samplingHead, &recBadge);
+    const int titleW = TRIANGLE + samplingHead.getIdealWidth() + 8;
+    const int slotW = (int) std::ceil (textWidth (mono (9.0f), u8 ("\xe2\x97\x8f REC 0:00.0"))) + 14;
+    recMeter.setBounds (ix + titleW, card.getY() + CARD_PAD + 2, iw - titleW - slotW - 8, 10);
+    showAll ({ &recSourceLbl, &recSourceBox, &recGainLbl, &recGain, &recGainVal, &recStartLbl, &recThreshold, &recStartVal, &recBtn }, isCardOpen (Model::FoldSampling));
+    labelled (card, y, recSourceLbl, recSourceBox, nullptr, 52, 0, 22);
     y += 6;
+    labelled (card, y, recGainLbl, recGain, &recGainVal, 52, 50, 20);
+    y += 1;   // sliders in a row are closer (guide §3 "Side panel measures")
+    labelled (card, y, recStartLbl, recThreshold, &recStartVal, 52, 50, 20);
+    y += 6;
+    recBtn.setBounds (ix, y, iw, 26);
+    return y + 26 + CARD_PAD;
+}
+
+int InspectorContent::layOutSessions (Rectangle<int> card)   // closed, a badge with the session's name
+{
+    const int y = card.getY() + BODY;
+    foldHead (card, sessionsHead, &sessionsBadge);
+    sessionRow.setVisible (isCardOpen (Model::FoldSessions));
+    sessionRow.setBounds (card.getX() + SIDE_PAD, y, card.getWidth() - 2 * SIDE_PAD, ixi::SessionRow::idealHeight);
+    return y + ixi::SessionRow::idealHeight + CARD_PAD;
+}
+
+int InspectorContent::layOutSettings (Rectangle<int> card)   // no badge: GrainBox's pitch grids are in the SPACE card (decision 23)
+{
+    const int ix = card.getX() + SIDE_PAD, iw = card.getWidth() - 2 * SIDE_PAD;
+    int y = card.getY() + BODY;
+    const bool open = isCardOpen (Model::FoldSettings);
+    foldHead (card, settingsHead, nullptr);
+    auto row = [&] (ToggleRow& r)
     {
-        const int half = (iw - 6) / 2;
-        // Background: one swatch per space (decision 24), the space's letter in it
-        bgLbl.setBounds (ix, y, 66, btnH);
-        bgBtn[0].setBounds (ix + 68, y + 2, 26, btnH - 4);
-        bgBtn[1].setBounds (ix + 98, y + 2, 26, btnH - 4);
-        guidesBtn.setBounds (ix + iw - half, y, half, btnH);
-        y += btnH;
-    }
+        r.name.setBounds (ix, y + 2, iw - 84, 20);
+        r.seg.setBounds (ix + iw - 76, y + 2, 76, 20);
+        y += ROW_H;
+    };
+    const bool has = model.images[(size_t) model.activeSpace].has();
+    laidOutImage = has;
+    showAll ({ &bgLbl, &bgBtn[0], &bgBtn[1], &guidesBtn, &imageLbl, &imageBtn, &marksRow.name, &marksRow.seg, &limiterRow.name, &limiterRow.seg, &resetBtn }, open);
+    showAll ({ &imageX, &amountLbl, &imageAmount, &amountVal, &fitLbl, &imageFit }, open && has);
+    limiterBadge.setVisible (open && limiterWorks());
+    // Background: one swatch per space (decision 24), the space's letter in it
+    const int half = (iw - 6) / 2;
+    bgLbl.setBounds (ix, y, 66, BTN_H);
+    bgBtn[0].setBounds (ix + 68, y + 2, 26, BTN_H - 4);
+    bgBtn[1].setBounds (ix + 98, y + 2, 26, BTN_H - 4);
+    guidesBtn.setBounds (ix + iw - half, y, half, BTN_H);
+    y += BTN_H + 4;
+    // Image A / B: Load Image (or its name) and x; with an image, Amount and Fit (guide §3)
+    imageLbl.setBounds (ix, y, 66, 22);
+    if (has) imageX.setBounds (ix + iw - 22, y, 22, 22);
+    imageBtn.setBounds (ix + 68, y, iw - 68 - (has ? 28 : 0), 22);
+    y += 22;
+    if (has)
     {
-        // Image A / B: Load Image (or its name) and x; with an image, Amount and Fit (guide §3)
-        const bool has = model.images[(size_t) model.activeSpace].has();
-        laidOutImage = has;
-        y += 4;
-        imageLbl.setBounds (ix, y, 66, 22);
-        imageX.setVisible (has);
-        if (has) imageX.setBounds (ix + iw - 22, y, 22, 22);
-        imageBtn.setBounds (ix + 68, y, iw - 68 - (has ? 28 : 0), 22);
-        y += 22;
-        for (auto* c : std::initializer_list<Component*> { &amountLbl, &imageAmount, &amountVal, &fitLbl, &imageFit }) c->setVisible (has);
-        if (has)
-        {
-            y += 6;
-            labelled (amountLbl, imageAmount, &amountVal, 66, 44, 20);
-            y += 6;
-            fitLbl.setBounds (ix, y, 66, 20);
-            const int fw = imageFit.getIdealWidth();
-            imageFit.setBounds (ix + iw - fw, y, fw, 20);
-            y += 20;
-        }
+        y += 6;
+        labelled (card, y, amountLbl, imageAmount, &amountVal, 66, 44, 20);
+        y += 6;
+        fitLbl.setBounds (ix, y, 66, 20);
+        const int fw = imageFit.getIdealWidth();
+        imageFit.setBounds (ix + iw - fw, y, fw, 20);
+        y += 20;
     }
-    sep();
+    separator (y);
     y -= 2;
     row (marksRow);
     limiterBadge.setBounds (ix + 50, y + 4, 58, 16);
     row (limiterRow);
-    sep();
+    separator (y);
     resetBtn.setBounds (ix + iw - 104, y, 104, 20);   // the last row, on the right (guide §5)
-    y += 20;
-    }
-    y += cardPad;
-    cards.push_back ({ x0, top, cw, y - top });
-    y += cardGap;
-    limiterBadge.setVisible (limiterWorks() && settingsOpen);
-    contentHeight = y;
+    return y + 20 + CARD_PAD;
+}
+
+void InspectorContent::resized()
+{
+    laidOut = true;
+    laidOutOpen = model.cardOpen;
+    for (int c = 0; c < Model::NumFoldCards; ++c) cards.setOpen (kCardNames[c], isCardOpen (c));
+    contentHeight = cards.layOut (8, 6, getWidth() - 16);
     tick();
     repaint();
 }

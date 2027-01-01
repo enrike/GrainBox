@@ -30,6 +30,7 @@ GrainBoxEditor::GrainBoxEditor (GrainBoxProcessor& p)
     field.onImportSound = [this] (int space) { chooseSamples (space); };
     c.onSaveSession = [this] { saveSession(); };
     c.onImportSession = [this] { importSession(); };
+    c.sessionRow.setSaveWithSounds ([this] { saveWithSounds(); });
     c.onLoadImage = [this] { chooseImage(); };
     proc.model.addListener (this);
 
@@ -72,8 +73,8 @@ void GrainBoxEditor::paintOverChildren (Graphics& g)
     }
     g.setColour (ixi::ui::slate900);
     g.setFont (ixi::ui::sans (18.0f));
-    g.drawText (dragSpace >= 0 ? "Drop audio files or an image (space " + String (grainbox::kSpaceNames[dragSpace]) + ") or .json sessions"
-                               : String ("Drop audio files, an image or .json sessions"), getLocalBounds(), Justification::centred);
+    g.drawText (dragSpace >= 0 ? "Drop audio files or an image (space " + String (grainbox::kSpaceNames[dragSpace]) + ") or sessions"
+                               : String ("Drop audio files, an image or sessions"), getLocalBounds(), Justification::centred);
 }
 
 void GrainBoxEditor::fileDragMove (const StringArray&, int x, int y)
@@ -118,6 +119,7 @@ void GrainBoxEditor::setFullScreen (bool on)
 {
     if (on == fullScreen) return;
     fullScreen = on;
+    inspector.content.cancelCardDrag();
     topBar.setVisible (! on);
     inspector.setVisible (! on && inspectorVisible);
     if (! on) exitFullBtn.setVisible (false);
@@ -207,7 +209,7 @@ bool GrainBoxEditor::keyPressed (const KeyPress& k)
         if (escDown) return true;
         escDown = true;
         const bool inText = dynamic_cast<TextEditor*> (Component::getCurrentlyFocusedComponent()) != nullptr;
-        if (field.cancelDrag()) {}
+        if (field.cancelDrag() || inspector.content.cancelCardDrag()) {}
         else if (ModifierKeys::getCurrentModifiersRealtime().isAnyMouseButtonDown()) return true;   // a control in use (guide §3)
         else if (help.isVisible()) help.setVisible (false);
         else if (inText) {}                          // only out of it, below
@@ -269,7 +271,7 @@ static bool isImageFile (const File& f) { return f.hasFileExtension (ixi::BackIm
 bool GrainBoxEditor::isInterestedInFileDrag (const StringArray& files)
 {
     for (auto& f : files)
-        if (isImageFile (File (f)) || File (f).hasFileExtension ("json;wav;mp3;ogg;flac;aiff;aif;m4a;aac;opus;webm") || File (f).isDirectory()) return true;
+        if (isImageFile (File (f)) || File (f).hasFileExtension ("json;ixisession;wav;mp3;ogg;flac;aiff;aif;m4a;aac;opus;webm") || File (f).isDirectory()) return true;
     return false;
 }
 
@@ -314,7 +316,7 @@ void GrainBoxEditor::openFiles (const Array<File>& files, int targetSpace)
     auto& model = proc.model;
     Array<File> audio, sessions;
     for (auto& f : files)
-        if (! isImageFile (f)) (f.hasFileExtension ("json") ? sessions : audio).add (f);
+        if (! isImageFile (f)) (ixi::SessionStore::isSessionFile (f) ? sessions : audio).add (f);
     if (! sessions.isEmpty())
     {
         int index = -1;
@@ -360,6 +362,17 @@ void GrainBoxEditor::saveSession()
         if (safe == nullptr) return;
         safe->proc.model.notifySessions();
         safe->proc.model.notifyToast (msg, safe->proc.model.store.messageIsError);
+    });
+}
+
+void GrainBoxEditor::saveWithSounds()
+{
+    SafePointer<GrainBoxEditor> safe (this);
+    auto& model = proc.model;   // the store is in it: it outlives the window
+    model.store.saveWithSoundsDialog (chooser, lastSessionDir, model.currentSampleName(), [safe, &model] (const String& msg)   // twice: as it begins and as it ends
+    {
+        model.notifySessions();
+        if (safe != nullptr) model.notifyToast (msg, model.store.messageIsError);
     });
 }
 

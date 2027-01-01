@@ -65,6 +65,8 @@ struct Runner : private Timer
     std::unique_ptr<GrainBoxProcessor> imgProc, imgProc2;
     File png, bad, rateFile;
     int libraryBefore = 0;
+    StringArray told;      // by save with sounds
+    bool toldBad = false;
     var imageJson;
 
     float render (int blocks, GrainBoxProcessor& p)
@@ -103,6 +105,70 @@ struct Runner : private Timer
         editor->setSize (1280, 820);
         proc->model.importAudioFiles ({ hole, amiu });
         startTimer (20);
+    }
+
+    static int packageIndex (Model& mm)
+    {
+        const auto names = mm.store.displayNames();
+        for (int i = 0; i < names.size(); ++i) if (names[i].startsWith ("live 1.2")) return i;
+        return -1;
+    }
+
+    /** The cards of the panel move, and all of them fold (guide §3). */
+    void cardsThatMove (InspectorContent& ic)
+    {
+        auto& m = proc->model;
+        auto& cards = ic.getCards();
+        auto shown = [&cards] { return cards.getShown().joinIntoString (" "); };
+        auto event = [] (Component& g, float y, int clicks)
+        {
+            const auto now = Time::getCurrentTime();
+            return MouseEvent (Desktop::getInstance().getMainMouseSource(), { 36.0f, y }, ModifierKeys::leftButtonModifier, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, &g, &g, now, { 36.0f, 9.0f }, now, clicks, clicks == 1);
+        };
+        int pointer = 0;
+        cards.pointerY = [&pointer] { return pointer; };
+        auto take = [&] (const char* name, int y) { auto& g = *cards.getGrip (name); pointer = y; g.mouseDown (event (g, 9.0f, 1)); g.mouseDrag (event (g, 40.0f, 1)); };
+        auto drop = [&] (const char* name) { auto& g = *cards.getGrip (name); g.mouseUp (event (g, 40.0f, 1)); };
+        m.resetToDefault();
+        check (shown() == "space sampling sessions settings" && m.cardOrder.isEmpty(), "cards: the order of the app");
+        take ("settings", 2);
+        snapshot ("panel_drag@2x.png", 2.0f);
+        editor->keyPressed (KeyPress (KeyPress::escapeKey));
+        editor->keyStateChanged (false);
+        drop ("settings");
+        check (shown() == "space sampling sessions settings", "cards: Esc lets it go");
+        take ("settings", 2);
+        drop ("settings");
+        check (shown() == "settings space sampling sessions" && m.cardOrder.joinIntoString (" ") == shown() && ic.foldLine (Model::FoldSettings).getY() == 6, "cards: SETTINGS dragged to the top");
+        ic.syncFromModel();
+        check (shown() == "settings space sampling sessions", "cards: and it stays there");
+        auto& grip = *cards.getGrip ("space");
+        m.setActiveSpace (1);
+        const int tall = ic.idealHeight();
+        grip.mouseDoubleClick (event (grip, 9.0f, 2));
+        check (! ic.isCardOpen (Model::FoldSpace) && ic.idealHeight() < tall && ! ic.sampleBox.isVisible() && ic.spaceBadgeText().startsWith ("B") && ic.spaceBadgeText().contains (m.spaceSampleName (1)),
+               "cards: a double-click on SPACE's bar closes it, and its title says the space and its sound (" + ic.spaceBadgeText() + ")");
+        snapshot ("panel_moved@2x.png", 2.0f);
+        // kept with the app's state, not with the sessions
+        check (! JSON::toString (m.toSessionJson()).contains ("sampling"), "cards: nothing of them in a session");
+        proc->getStateInformation (state);
+        proc2 = std::make_unique<GrainBoxProcessor>();
+        proc2->prepareToPlay (48000, 512);
+        proc2->setStateInformation (state.getData(), (int) state.getSize());
+        check (proc2->model.cardOrder == m.cardOrder && ! proc2->model.cardOpen[Model::FoldSpace], "cards: the order and what is open come back with the state");
+        {
+            std::unique_ptr<GrainBoxEditor> other (static_cast<GrainBoxEditor*> (proc2->createEditor()));
+            auto& oc = other->getInspector().content;
+            check (oc.getCards().getShown() == cards.getShown() && ! oc.sampleBox.isVisible(), "cards: and a window opened then shows them so");
+        }
+        proc2.reset();
+        m.newSession();
+        check (shown() == "settings space sampling sessions" && ! ic.isCardOpen (Model::FoldSpace), "cards: new session leaves the panel as it is");
+        m.resetToDefault();
+        check (shown() == "space sampling sessions settings" && ic.isCardOpen (Model::FoldSpace) && ic.sampleBox.isVisible() && ! ic.isCardOpen (Model::FoldSampling) && ic.idealHeight() == tall,
+               "cards: reset to default brings back the order and what is open");
+        cards.pointerY = nullptr;
+        m.setActiveSpace (0);
     }
 
     /** The sound inside the app (guide §4, SYNC row 26). */
@@ -1720,6 +1786,122 @@ struct Runner : private Timer
                 play (2000);
                 check (ok && peak > 0.02f && peak <= 1.0001f, "and then a normal one sounds again (peak " + String (peak) + ")");
                 m.setPlaying (false);
+                m.newSession();
+                cardsThatMove (insp);
+                step = 47; return;
+            }
+            case 47:
+            {
+                // ---- a session in one file with its sounds (guide §5)
+                const auto here = dir.getChildFile ("here");
+                here.createDirectory();
+                hole.copyFileTo (here.getChildFile ("rec-001.aif"));
+                png.copyFileTo (here.getChildFile ("score.png"));
+                m.deleteAllSamples();
+                m.applySessionJson (JSON::parse (R"({ "app": "GrainBox", "samples": [{ "path": "builtin:amiu", "name": "amiu" }], "spaces": [{ "sample": 0 }, {}] })"), {});
+                m.importAudioFiles ({ here.getChildFile ("rec-001.aif") }, 1);
+                m.loadImageFile (1, here.getChildFile ("score.png"));
+                ++step; return;
+            }
+            case 48:
+            {
+                if (! waitFor (! m.isLoading() && ! m.isLoadingImage() && m.library.size() == 2, "the sounds and the image of the session")) return;
+                m.setSpaceSample (0, m.library[0]->id);
+                m.setParam (paramId (1, Rate), 0.5f);
+                m.store.saveWithSounds (dir.getChildFile ("live 1.2"), [this] (const String& t) { told.add (t); toldBad = proc->model.store.messageIsError; });
+                ++step; return;
+            }
+            case 49:
+            {
+                if (! waitFor (told.size() == 2, "save with sounds ends")) return;
+                const auto here = dir.getChildFile ("here"), package = dir.getChildFile ("live 1.2.ixisession");
+                check (! toldBad && package.existsAsFile(), "save with sounds: one file, its name whole (" + told.joinIntoString (" | ") + ")");
+                check (m.library[0]->path.startsWith ("builtin:") && m.library[1]->path == here.getChildFile ("rec-001.aif").getFullPathName(), "the session in use keeps its own files");
+                // another computer: those files are not there, but it has another rec-001 in its library
+                here.deleteRecursively();
+                imgProc = std::make_unique<GrainBoxProcessor>();
+                imgProc->prepareToPlay (48000, 512);
+                auto& o = imgProc->model;
+                o.store.unpackedFolder = dir.getChildFile ("sessions");
+                const auto theirs = dir.getChildFile ("theirs");
+                theirs.createDirectory();
+                amiu.copyFileTo (theirs.getChildFile ("rec-001.flac"));
+                amiu.copyFileTo (theirs.getChildFile ("rec-001.aif"));
+                o.importAudioFiles ({ theirs.getChildFile ("rec-001.aif") });
+                ++step; return;
+            }
+            case 50:
+            {
+                auto& o = imgProc->model;
+                if (! waitFor (! o.isLoading() && o.library.size() == 2, "the other computer's own sound")) return;
+                int index = -1;
+                const auto msg = o.store.importFiles ({ dir.getChildFile ("live 1.2.ixisession") }, index);
+                check (index >= 0 && ! o.store.messageIsError, "the .ixisession is imported (" + msg + ")");
+                o.selectSession (index);
+                check (! o.store.messageIsError, "and nothing is missing");
+                ++step; return;
+            }
+            case 51:
+            case 53:
+            {
+                auto& o = imgProc->model;
+                if (! waitFor (! o.isLoading() && ! o.isLoadingImage() && o.spaceSample (1) != nullptr && o.images[1].valid(), "the sounds of the .ixisession load")) return;
+                const auto* b = o.spaceSample (1);
+                const auto* mine = m.spaceSample (1);
+                float worst = 1;
+                if (b->data->len == mine->data->len)
+                {
+                    worst = 0;
+                    for (int i = 0; i < b->data->len; ++i) worst = std::max (worst, std::abs (b->data->mono[(size_t) i] - mine->data->mono[(size_t) i]));
+                }
+                check (File (b->path).isAChildOf (dir.getChildFile ("sessions")) && worst < 1.0e-6f, "B has its own sound, not the rec-001 that was there (worst " + String (worst, 8) + ")");
+                check (Model::isBuiltIn (o.spaceSample (0)->path) && near (o.spaceParam (1, Rate), 0.5f, 1e-3f), "the sound inside the app, and the boxes");
+                check (o.images[1].name == "score.png", "the background image, with its name");
+                if (step == 53) { step = 54; return; }
+                // its files deleted: picking it again writes them again
+                dir.getChildFile ("sessions").deleteRecursively();
+                o.deleteAllSamples();
+                o.newSession();
+                ++step; return;
+            }
+            case 52:
+            {
+                auto& o = imgProc->model;
+                if (! waitFor (o.library.empty(), "the library is empty")) return;
+                o.selectSession (packageIndex (o));
+                ++step; return;
+            }
+            case 54:
+            {
+                // ---- a sound that is not there is told, and the rest goes in
+                told.clear();
+                check (m.spaceSample (1) != nullptr && ! File (m.spaceSample (1)->path).existsAsFile(), "B's file is gone from this computer");
+                m.store.saveWithSounds (dir.getChildFile ("incomplete.ixisession"), [this] (const String& t) { told.add (t); toldBad = proc->model.store.messageIsError; });
+                ++step; return;
+            }
+            case 55:
+            {
+                if (! waitFor (told.size() == 2, "save with a sound missing ends")) return;
+                check (toldBad && told[1].contains ("rec-001.aif") && dir.getChildFile ("incomplete.ixisession").existsAsFile(), "a missing sound is told in red (" + told[1] + ")");
+                // ---- the window: the button, and the file dropped on it
+                const auto f = dir.getChildFile ("live 1.2.ixisession");
+                bool button = false;
+                for (auto* c : insp.sessionRow.getChildren()) if (auto* bt = dynamic_cast<Button*> (c)) button = button || (bt->getButtonText() == "save with sounds" && bt->isVisible());
+                check (button && editor->isInterestedInFileDrag ({ f.getFullPathName() }), "the button is in SESSIONS, and the file can be dropped");
+                m.store.unpackedFolder = dir.getChildFile ("sessions");
+                editor->filesDropped ({ f.getFullPathName() }, 100, 300);
+                ++step; return;
+            }
+            case 56:
+            {
+                if (! waitFor (! m.isLoading() && m.spaceSample (1) != nullptr && File (m.spaceSample (1)->path).existsAsFile(), "the dropped .ixisession loads")) return;
+                check (m.store.displayNames()[m.store.selectedIndex()].startsWith ("live 1.2"), "dropped: it is in the menu and selected");
+                // ---- names with a dot are two files, and a folder that cannot be written is said
+                for (const char* n : { "take 1.2", "take 1.3" }) m.store.saveTo (dir.getChildFile (n));
+                check (dir.getChildFile ("take 1.2.json").existsAsFile() && dir.getChildFile ("take 1.3.json").existsAsFile(), "two sessions whose names have a dot are two files");
+                const auto msg = m.store.saveTo (dir.getChildFile ("not there").getChildFile ("x"));
+                check (m.store.messageIsError && msg.startsWith ("Could not write"), "a session that cannot be written is told (" + msg + ")");
+                imgProc.reset();
                 m.newSession();
                 step = 28; return;
             }
