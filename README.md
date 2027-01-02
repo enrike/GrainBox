@@ -114,8 +114,8 @@ this README), create a tag `vX.Y.Z` on `main` (equal to the version in `CMakeLis
 ("Draft a new release") or from a terminal:
 
 ```bash
-git tag v0.1.0 origin/main
-git push origin v0.1.0
+git tag v0.2.0 origin/main
+git push origin v0.2.0
 ```
 
 The binaries are not code-signed: on macOS run `xattr -dr com.apple.quarantine <file>` (or right-click > Open)
