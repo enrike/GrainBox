@@ -32,7 +32,8 @@ standalone app and as a VST3 / LV2 / AU plugin inside a DAW, on Windows, macOS a
   the 2004 grainBox) in both spaces.
 - **Sessions** store both spaces (boxes, sounds, regions, On / Off, grid, colour), the settings and the list of samples; you can
   switch between them while playing. Four presets (1 Calm, 2 Rhythm, 3 Melody, 4 Extreme) are in the menu from the start:
-  they keep your sounds.
+  they keep your sounds. **save with sounds** puts a session, its sounds and its images in one `.ixisession` file, to keep it or
+  take it to another computer.
 - **Background image** (one per space): a score, a graphic score, a map or a photo behind the boxes, to play over it.
   Sessions link the file, as they do with the samples.
 - **Sampling** records an audio input, GrainBox's own output or both into a new sample (up to 1 minute), which is

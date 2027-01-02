@@ -152,10 +152,11 @@ the first one becomes that space's sound.
   menu; `Load Sample(s) | delete | delete all`; separator; `Region (Start / End)` with Full and In / Dur / Out (guide, `ixi/ui/RegionEditor.h`, as Lauki); separator; title `Pitch grid (Red box)` and
   the **Grid** row of the active space (decision 23): label, grid menu (92 px), scale menu.
 - (The BOX card of v0.1.0 was removed: it repeated the field's tooltip and drag label, decision 12.)
-- **SAMPLING** (guide, R), **SESSIONS** (the Session rows: combo, ×, Save, Import; new session) and **SETTINGS**
+- **SAMPLING** (guide, R), **SESSIONS** (the Session rows: combo, ×, Save, Import; new session, save with sounds) and **SETTINGS**
   (Background with two swatches A | B (decision 24) | Hide Guides (G); Image A / B with Amount and Fit, the active
   space's background picture (decision 31); Grain marks on / off; reset to default, the
-  last row on the right). The three fold with a click on their title line (decision 30).
+  last row on the right). Every card folds with a click on its title line (decision 30), and moves with
+  the bar at its top centre (decision 43).
 
 **Help**: The idea · Get started · The two spaces · The boxes (the full legend with what each axis does, ReadMe
 wording) · Sounds and regions · Sampling · Settings & top bar · Shortcuts · about (GPL, ixi audio, "grainBox 0.1
@@ -168,6 +169,7 @@ Guide §5: JSON with `"app": "GrainBox"`, schema 1, the library (`samples: [{pat
 name; grid and scale by id as the other apps: `"scale"`, `"minpenta"`), plus `grainMarks`, `masterVol`, `limiter`. A v0.1.0
 session's top-level `backgroundColor` goes to both halves. Name `grainbox-<sample of A>-<date>.json`. Switching never starts or stops play; the
 boxes jump to their new places (the parameters follow).
+- `save with sounds`: the same session and its files in one `<name>.ixisession` (decision 44).
 - A space's background image is linked: `image: { path, name, amount, fit }` (decision 31). A session without the `samples`
   key (a preset) keeps each space's sound and image (decision 32).
 - `new session`: keeps the library; boxes back to the default layout, regions to the whole sound, every setting back to default

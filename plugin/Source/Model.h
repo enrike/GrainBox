@@ -136,8 +136,10 @@ public:
     bool guidesVisible = true;
     bool grainMarks = true;
     // cards that fold (guide §3): SAMPLING, SESSIONS, SETTINGS; the first time only SETTINGS is open. Plugin state only.
-    enum FoldCard { FoldSampling, FoldSessions, FoldSettings, NumFoldCards };
-    std::array<bool, NumFoldCards> cardOpen { false, false, true };
+    enum FoldCard { FoldSpace, FoldSampling, FoldSessions, FoldSettings, NumFoldCards };
+    static constexpr std::array<bool, NumFoldCards> CARDS_OPEN_AT_FIRST { true, false, false, true };
+    std::array<bool, NumFoldCards> cardOpen = CARDS_OPEN_AT_FIRST;
+    juce::StringArray cardOrder;                            // of the user; empty = the app's (decision 43)
     std::atomic<float> cpuLoad { 0.0f };                       // 0..1, set by the processor
 
     static bool isBuiltIn (const juce::String& path);   // the sound inside the app: "builtin:amiu"

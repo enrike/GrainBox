@@ -56,6 +56,7 @@ private:
     void chooseImage();
     void saveSession();
     void importSession();
+    void saveWithSounds();
     void sessionsImported (int index, const juce::String& msg);
 
     GrainBoxProcessor& proc;
