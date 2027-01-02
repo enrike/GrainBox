@@ -61,7 +61,7 @@ Native (JUCE) port of grainBox (ixi software, 2004, SuperCollider 3).
 - **Background image** (guide §3, decision 31): one per space (Image A / B, Amount, Fit in SETTINGS; dropped on a
   half), a copy in the sessions, each image once in the plugin state; help; tests.
 
-- **Guide: bdf4315** (the guide commit GrainBox is up to date with, guide §1 "Stay in sync").
+- **Guide: 5389f9e** (the guide commit GrainBox is up to date with, guide §1 "Stay in sync").
 
 ## Where it stands (2026-12-26) and the next step
 
@@ -86,13 +86,14 @@ Native (JUCE) port of grainBox (ixi software, 2004, SuperCollider 3).
   apply.
 - In `main` (PR #6, bc07255), SYNC.md row 38: the guide's `enableMenu` and exact `Limiter.h` in place of GrainBox's own code. For the next version.
 - In `main` (PR #7, 84f2d54), SYNC.md row 39: `Limiter.h`, whose label goes off in silence; `asan-build.sh` fails when a test fails.
-- On the branch `guide-1-jan`, SYNC.md rows 40, 41, 46 and 47: the cards move and all fold (decision 43), save with sounds (44), a full disk is told and names
+- In `main` (PR #8, 0359128; merged on the owner's word, 2 Jan 2027), SYNC.md rows 40, 41, 46 and 47: the cards move and all fold (decision 43), save with sounds (44), a full disk is told and names
   with a dot are not cut (`SessionStore.h`), and the lines of `CLAUDE.md` about what to check and the effort. Rows 43, 44 and 45 do not apply.
-  **Row 42 (`CleanReader.h`) waits for the owner**: measured here at 48 kHz, one core: the default 0.9 -> 1.7 % (rate 2), preset 4's dense space 1.1 -> 3.7 %,
+  **Row 42 (`CleanReader.h`) is left out for now** (owner, 1 Jan 2027: "lo dejamos así"): measured here at 48 kHz, one core: the default 0.9 -> 1.7 % (rate 2), preset 4's dense space 1.1 -> 3.7 %,
   30 grains 2.2 -> 13.4 %, the most there can be (180 grains at rate 2) 8.9 -> 86 %. At rates up to 1 nothing changes.
 - `reset to default`: the owner thinks it makes little sense now that `new session` does all it does (it only keeps the boxes);
   it is a question for every app (SYNC.md, to think about), nothing decided.
-- Not run since v0.1.0: the full build (macOS, Windows, plugins, pluginval). Before a release.
+- The full build of `main` 0359128 passes (run 53262300816, 2 Jan 2027: Linux, macOS, Windows, tests, pluginval), the first since v0.1.0. Not tried: a real DAW.
+- **v0.2.0** on the branch `release-0.2.0` (version, screenshot). To do: its full build, the merge and the tag, each with the owner's word.
 
 ## Open
 
