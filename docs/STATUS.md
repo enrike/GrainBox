@@ -93,7 +93,7 @@ Native (JUCE) port of grainBox (ixi software, 2004, SuperCollider 3).
 - `reset to default`: the owner thinks it makes little sense now that `new session` does all it does (it only keeps the boxes);
   it is a question for every app (SYNC.md, to think about), nothing decided.
 - The full build of `main` 0359128 passes (run 53262300816, 2 Jan 2027: Linux, macOS, Windows, tests, pluginval), the first since v0.1.0. Not tried: a real DAW.
-- **v0.2.0** on the branch `release-0.2.0` (version, screenshot). To do: its full build, the merge and the tag, each with the owner's word.
+- **v0.2.0** is in `main` (PR #9); its full build passed (run 53264615349, 2 Jan 2027). The owner made the tag and the Release the same day (tag build: run 53266014229).
 
 ## Open
 
